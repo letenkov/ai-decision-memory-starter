@@ -1,0 +1,20 @@
+services:
+  db:
+    image: postgres:17.6
+    environment:
+      POSTGRES_DB: memory
+      POSTGRES_PASSWORD: ${DM_ADMIN_PASSWORD:?set DM_ADMIN_PASSWORD}
+      DM_MIGRATOR_PASSWORD: ${DM_MIGRATOR_PASSWORD:?set DM_MIGRATOR_PASSWORD}
+      DM_APP_PASSWORD: ${DM_APP_PASSWORD:?set DM_APP_PASSWORD}
+    ports:
+      - "127.0.0.1:${DM_PORT:-55432}:5432"
+    volumes:
+      - ./scripts/init-db.sh:/docker-entrypoint-initdb.d/10-roles.sh:ro
+      - data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "memory"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
+volumes:
+  data:

@@ -1,0 +1,47 @@
+{
+  "id": "DM-2026-001",
+  "version": 1,
+  "owner": "Руководитель закупок",
+  "choice": "Передать поддержку поставщику Б",
+  "reason": "Более низкая ставка при сохранении SLA",
+  "alternatives": [
+    {
+      "option": "Продление с А",
+      "rejection": "Нет скидки"
+    }
+  ],
+  "source": "meeting-minutes/001.md",
+  "quote": "Решили с февраля передать поддержку поставщику Б.",
+  "approvedOn": "2026-01-15",
+  "period": "2026-07",
+  "reviewOn": "2026-08-05",
+  "assumptions": [
+    {
+      "statement": "Ежемесячная поддержка без разовых платежей обойдётся максимум в 800 000 ₽",
+      "metric": "cost"
+    }
+  ],
+  "metrics": [
+    {
+      "code": "cost",
+      "unit": "RUB",
+      "op": "LTE",
+      "target": "800000",
+      "baseline": "1000000"
+    },
+    {
+      "code": "sla",
+      "unit": "PCT",
+      "op": "GTE",
+      "target": "99.9",
+      "baseline": null
+    },
+    {
+      "code": "incidents",
+      "unit": "COUNT",
+      "op": "LTE",
+      "target": "10",
+      "baseline": null
+    }
+  ]
+}

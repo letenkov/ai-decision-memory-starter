@@ -1,0 +1,12 @@
+.env
+.env.*
+!.env.example
+target/
+node_modules/
+dist/
+__pycache__/
+.DS_Store
+*.pem
+/.local-git/
+/.vscode/
+/.github/modernize/

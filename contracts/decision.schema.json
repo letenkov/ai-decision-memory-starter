@@ -1,0 +1,160 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "owner": {
+      "type": "string",
+      "minLength": 1
+    },
+    "choice": {
+      "type": "string",
+      "minLength": 1
+    },
+    "reason": {
+      "type": "string",
+      "minLength": 1
+    },
+    "alternatives": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "option": {
+            "type": "string",
+            "minLength": 1
+          },
+          "rejection": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "option",
+          "rejection"
+        ]
+      }
+    },
+    "source": {
+      "type": "string",
+      "minLength": 1
+    },
+    "quote": {
+      "type": "string",
+      "minLength": 1
+    },
+    "approvedOn": {
+      "type": "string",
+      "minLength": 1,
+      "format": "date"
+    },
+    "period": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+    },
+    "reviewOn": {
+      "type": "string",
+      "minLength": 1,
+      "format": "date"
+    },
+    "assumptions": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "statement": {
+            "type": "string",
+            "minLength": 1
+          },
+          "metric": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "statement",
+          "metric"
+        ]
+      }
+    },
+    "metrics": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1
+          },
+          "unit": {
+            "enum": [
+              "RUB",
+              "PCT",
+              "COUNT"
+            ]
+          },
+          "op": {
+            "enum": [
+              "LTE",
+              "GTE"
+            ]
+          },
+          "target": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[0-9]+(\\.[0-9]+)?$"
+          },
+          "baseline": {
+            "oneOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "^[0-9]+(\\.[0-9]+)?$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "code",
+          "unit",
+          "op",
+          "target",
+          "baseline"
+        ]
+      }
+    }
+  },
+  "required": [
+    "id",
+    "version",
+    "owner",
+    "choice",
+    "reason",
+    "alternatives",
+    "source",
+    "quote",
+    "approvedOn",
+    "period",
+    "reviewOn",
+    "assumptions",
+    "metrics"
+  ]
+}

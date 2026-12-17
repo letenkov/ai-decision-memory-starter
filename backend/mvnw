@@ -1,0 +1,20 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+url=$(sed -n 's/^distributionUrl=//p' .mvn/wrapper/maven-wrapper.properties)
+archive=${url##*/}
+name=${archive%-bin.zip}
+base="${MAVEN_USER_HOME:-$HOME/.m2}/wrapper/dists/decision-memory"
+if [ ! -x "$base/$name/bin/mvn" ]; then
+    mkdir -p "$base"
+    tmp=$(mktemp -d "$base/install.XXXXXXXX")
+    trap 'rm -rf "$tmp"' EXIT
+    curl -fsSL "$url" -o "$tmp/maven.zip"
+    curl -fsSL "$url.sha512" -o "$tmp/sha512"
+    printf "%s  %s\n" "$(cat "$tmp/sha512")" "$tmp/maven.zip" | shasum -a 512 -c -
+    unzip -q "$tmp/maven.zip" -d "$tmp"
+    mv "$tmp/$name" "$base/"
+    rm -rf "$tmp"
+    trap - EXIT
+fi
+exec "$base/$name/bin/mvn" "$@"
