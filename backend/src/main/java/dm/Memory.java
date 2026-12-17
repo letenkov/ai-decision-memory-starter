@@ -2,7 +2,9 @@ package dm;
 
 import org.flywaydb.core.Flyway;
 import org.springframework.boot.SpringApplication;
+import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.boot.builder.SpringApplicationBuilder;
 import java.nio.file.Path;
 
 @SpringBootApplication
@@ -16,8 +18,12 @@ public class Memory {
                 System.out.println("migrations=" + result.migrationsExecuted);
                 return;
             }
+            if (args.length == 1 && args[0].equals("api")) {
+                SpringApplication.run(Memory.class);
+                return;
+            }
             var files = new DemoFiles(Path.of("../fixtures"));
-            try (var context = SpringApplication.run(Memory.class)) {
+            try (var context = new SpringApplicationBuilder(Memory.class).web(WebApplicationType.NONE).run()) {
                 var store = context.getBean(Commands.Store.class);
                 var analyst = new Commands(store, "demo", "analyst");
                 var owner = new Commands(store, "demo", "Руководитель закупок");

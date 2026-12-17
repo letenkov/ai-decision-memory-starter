@@ -38,10 +38,14 @@ final class DemoFiles {
     }
 
     static void validate(JsonNode card, String body) throws IOException {
+        validateCard(card, body);
+        check(SOURCE.equals(card.get("source").asText()), "Unregistered source");
+    }
+
+    static void validateCard(JsonNode card, String body) throws IOException {
         try (var schema = DemoFiles.class.getResourceAsStream("/decision.schema.json")) {
             check(matches(card, JSON.readTree(schema)), "Invalid decision schema");
         }
-        check(SOURCE.equals(card.get("source").asText()), "Unregistered source");
         check(body.contains(card.get("quote").asText()), "Missing quote");
         var end = YearMonth.parse(card.get("period").asText()).atEndOfMonth();
         check(LocalDate.parse(card.get("reviewOn").asText()).isAfter(end), "Invalid review date");

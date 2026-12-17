@@ -13,6 +13,12 @@ final class Commands {
     interface Store {
         String once(String tenant, String actor, String operation, String key, String hash, Supplier<String> work);
         void insert(String tenant, Draft draft, String sha);
+        void insertEvidence(String tenant, String id, String body, String sha);
+        String evidenceBody(String tenant, String id);
+        void insertDraft(String tenant, JsonNode card);
+        JsonNode current(String tenant, String id);
+        String reviewDecision(String tenant, UUID reviewId);
+        void insertLesson(String tenant, UUID id, UUID reviewId, String text, String actor);
         boolean approve(String tenant, String actor, String id, int version);
         JsonNode approved(String tenant, Batch batch);
         void save(String tenant, Batch batch, String hash, UUID id, Review review, String response);
@@ -89,7 +95,7 @@ final class Commands {
         }
     }
 
-    private static String hash(String text) {
+    static String hash(String text) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
                     .digest(text.getBytes(StandardCharsets.UTF_8)));

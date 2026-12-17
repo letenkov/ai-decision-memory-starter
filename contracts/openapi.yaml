@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "AI Decision Memory",
-    "version": "0.1.0"
+    "version": "0.3.0"
   },
   "servers": [
     {
@@ -180,21 +180,16 @@
         "additionalProperties": false,
         "properties": {
           "code": {
-            "type": "string",
-            "minLength": 1
+            "type": "string"
           },
           "unit": {
-            "type": "string",
-            "minLength": 1
+            "type": "string"
           },
           "value": {
-            "type": "string",
-            "minLength": 1,
-            "pattern": "^[0-9]+(\\.[0-9]+)?$"
+            "type": "string"
           },
           "source": {
-            "type": "string",
-            "minLength": 1
+            "type": "string"
           }
         },
         "required": [
@@ -216,6 +211,10 @@
             "type": "integer",
             "minimum": 1
           },
+          "rule": {
+            "type": "string",
+            "minLength": 1
+          },
           "results": {
             "type": "array",
             "minItems": 1,
@@ -233,10 +232,53 @@
                     "MISSED",
                     "UNKNOWN"
                   ]
+                },
+                "error": {
+                  "type": ["string", "null"]
+                },
+                "lines": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                "actual": {
+                  "type": ["number", "null"]
+                },
+                "savingPercent": {
+                  "type": ["string", "null"]
                 }
               },
               "required": [
                 "code",
+                "status",
+                "error",
+                "lines",
+                "actual",
+                "savingPercent"
+              ]
+            }
+          },
+          "assumptions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "metric": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "status": {
+                  "enum": [
+                    "CONFIRMED",
+                    "REFUTED",
+                    "OPEN"
+                  ]
+                }
+              },
+              "required": [
+                "metric",
                 "status"
               ]
             }
@@ -253,7 +295,9 @@
         "required": [
           "reviewId",
           "version",
+          "rule",
           "results",
+          "assumptions",
           "status"
         ]
       },

@@ -31,6 +31,12 @@ class CommandTest {
             return work.get();
         }
         public void insert(String t, DemoFiles.Draft d, String hash) { fail(); }
+        public void insertEvidence(String t, String id, String body, String sha) { fail(); }
+        public String evidenceBody(String t, String id) { return fail(); }
+        public void insertDraft(String t, JsonNode card) { fail(); }
+        public JsonNode current(String t, String id) { return fail(); }
+        public String reviewDecision(String t, UUID reviewId) { return fail(); }
+        public void insertLesson(String t, UUID id, UUID reviewId, String text, String actor) { fail(); }
         public boolean approve(String t, String actor, String id, int version) { return fail(); }
         public JsonNode approved(String t, DemoFiles.Batch b) { return snapshot; }
         public void save(String t, DemoFiles.Batch b, String hash, UUID id, ReviewEngine.Review r, String response) {

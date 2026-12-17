@@ -23,7 +23,7 @@ class JdbcStore implements Commands.Store {
     public String once(String tenant, String actor, String operation, String key, String hash, Supplier<String> work) {
         if (key.isBlank() || tenant.isBlank() || actor.isBlank()) throw new IllegalArgumentException("Missing identity");
         return tx.execute(status -> {
-            db.queryForObject("select set_config('dm.tenant', ?, true)", String.class, tenant);
+            scope(tenant);
             // Serialize equal keys even when the first transaction has not inserted its response yet.
             db.queryForObject("select pg_advisory_xact_lock(hashtextextended(?,0))", Object.class,
                     Commands.json(List.of(tenant, actor, operation, key)));
@@ -44,16 +44,78 @@ class JdbcStore implements Commands.Store {
     }
 
     public void insert(String tenant, Draft draft, String sha) {
-        var c = draft.card();
+        insertEvidence(tenant, SOURCE, draft.body(), sha);
+        insertDraft(tenant, draft.card());
+    }
+
+    public void insertEvidence(String tenant, String id, String body, String sha) {
+        db.update("insert into evidence(tenant_id,id,body,sha256) values (?,?,?,?)", tenant, id, body, sha);
+    }
+
+    public String evidenceBody(String tenant, String id) {
+        return tx.execute(status -> {
+            scope(tenant);
+            var rows = db.queryForList("select body from evidence where tenant_id=? and id=?", String.class, tenant, id);
+            return rows.isEmpty() ? null : rows.getFirst();
+        });
+    }
+
+    public void insertDraft(String tenant, JsonNode c) {
         String id = c.get("id").asText();
         int version = c.get("version").asInt();
-        db.update("insert into evidence(tenant_id,id,body,sha256) values (?,?,?,?)", tenant, SOURCE, draft.body(), sha);
         db.update("insert into decisions(tenant_id,id,owner_id,current_version) values (?,?,?,?)",
                 tenant, id, c.get("owner").asText(), version);
         db.update("""
                 insert into decision_versions(tenant_id,decision_id,version,snapshot,source_id,review_on,rule_version)
                 values (?,?,?,?::jsonb,?,?,?)
-                """, tenant, id, version, c.toString(), SOURCE, LocalDate.parse(c.get("reviewOn").asText()), RULE);
+                """, tenant, id, version, c.toString(), c.get("source").asText(),
+                LocalDate.parse(c.get("reviewOn").asText()), RULE);
+    }
+
+    public JsonNode current(String tenant, String id) {
+        return tx.execute(status -> {
+            scope(tenant);
+            var rows = db.queryForList("""
+                    select v.snapshot::text as snapshot, d.owner_id as owner, d.current_version as version,
+                           v.approved_at is not null as approved
+                    from decisions d join decision_versions v
+                      on v.tenant_id=d.tenant_id and v.decision_id=d.id and v.version=d.current_version
+                    where d.tenant_id=? and d.id=?
+                    """, tenant, id);
+            if (rows.isEmpty()) return null;
+            var row = rows.getFirst();
+            var node = JSON.createObjectNode();
+            try {
+                node.set("snapshot", JSON.readTree((String) row.get("snapshot")));
+            } catch (java.io.IOException e) {
+                throw new IllegalStateException(e);
+            }
+            node.put("owner", (String) row.get("owner"));
+            node.put("version", (Integer) row.get("version"));
+            node.put("approved", (Boolean) row.get("approved"));
+            return (JsonNode) node;
+        });
+    }
+
+    public String reviewDecision(String tenant, UUID reviewId) {
+        return tx.execute(status -> {
+            scope(tenant);
+            var rows = db.queryForList("""
+                    select b.decision_id from reviews r
+                    join batches b on b.tenant_id=r.tenant_id and b.id=r.batch_id
+                    where r.tenant_id=? and r.id=?
+                    """, String.class, tenant, reviewId);
+            return rows.isEmpty() ? null : rows.getFirst();
+        });
+    }
+
+    public void insertLesson(String tenant, UUID id, UUID reviewId, String text, String actor) {
+        db.update("insert into lessons(tenant_id,id,review_id,text,approved_by,approved_at) values (?,?,?,?,?,now())",
+                tenant, id, reviewId, text, actor);
+    }
+
+    private void scope(String tenant) {
+        db.queryForObject("select set_config('dm.tenant', ?, true)", String.class, tenant);
     }
 
     public boolean approve(String tenant, String actor, String id, int version) {

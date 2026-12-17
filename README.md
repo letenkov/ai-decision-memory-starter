@@ -1,8 +1,8 @@
-# AI Decision Memory · 0.2.0
+# AI Decision Memory · 0.3.0
 
 Цифровая память управленческих решений. По каждому решению можно будет восстановить исходные аргументы, проверить ожидания по данным и найти выводы перед следующим выбором.
 
-M1 содержит локальный CLI без модели и независимую проверку на Python. Приёмка на PostgreSQL пройдена (`PASS M1`). См. [статус](STATUS.md), [план MVP](docs/01-project/plan.md) и [журнал M1](docs/07-quality/m1.md).
+M1 содержит локальный CLI без модели и независимую проверку на Python. Приёмка на PostgreSQL пройдена (`PASS M1`). M2 добавляет REST API с шестью операциями и серверным контролем ролей. См. [статус](STATUS.md), [план MVP](docs/01-project/plan.md) и [журнал M1](docs/07-quality/m1.md).
 
 ## Проверка за минуту
 
@@ -53,6 +53,34 @@ java -jar target/memory.jar review-demo T01 check-1
 В `approve` число после ID задаёт ожидаемую версию. В T01 ожидаются
 PARTIAL и экономия 12,00%. Остановка из корня через `docker compose stop`
 сохраняет данные. Роли создаются только при первом запуске пустой БД.
+
+## Локальный API
+
+После шагов ручной демонстрации задайте токены и запустите сервер:
+
+```sh
+export DM_TOKENS='demo-analyst:demo:analyst:analyst;demo-owner:demo:Руководитель закупок:owner'
+cd backend
+java -jar target/memory.jar api
+```
+
+Формат `DM_TOKENS` — записи `token:tenant:actor:role` через `;`.
+Роли: analyst регистрирует источники, карточки и проверки, owner утверждает
+свою версию и публикует уроки, auditor только читает. Сервер слушает
+`127.0.0.1:8080` (переопределяется `DM_API_HOST` и `DM_API_PORT`).
+Каждый POST требует заголовок `Idempotency-Key`.
+
+```sh
+curl -s http://127.0.0.1:8080/api/v1/decisions/DM-2026-001 \
+  -H 'Authorization: Bearer demo-owner'
+curl -s -X POST http://127.0.0.1:8080/api/v1/decisions/DM-2026-001/reviews \
+  -H 'Authorization: Bearer demo-analyst' \
+  -H 'Idempotency-Key: review-1' -H 'Content-Type: application/json' \
+  -d '{"version":1,"period":"2026-07","rows":[{"code":"cost","unit":"RUB","value":"880000","source":"report-1-cost"}]}'
+```
+
+Ошибки отдельных наблюдений не отклоняют запрос, а возвращаются в расчёте
+как UNKNOWN с причиной (см. [решение M2](docs/01-project/decisions.md)).
 
 ## Документация
 
