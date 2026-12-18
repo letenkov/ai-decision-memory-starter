@@ -1,6 +1,6 @@
 package dm;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -61,15 +61,15 @@ class JdbcStore implements Commands.Store, AiService.Store {
     }
 
     public void insertDraft(String tenant, JsonNode c) {
-        String id = c.get("id").asText();
+        String id = c.get("id").asString();
         int version = c.get("version").asInt();
         db.update("insert into decisions(tenant_id,id,owner_id,current_version) values (?,?,?,?)",
-                tenant, id, c.get("owner").asText(), version);
+                tenant, id, c.get("owner").asString(), version);
         db.update("""
                 insert into decision_versions(tenant_id,decision_id,version,snapshot,source_id,review_on,rule_version)
                 values (?,?,?,?::jsonb,?,?,?)
-                """, tenant, id, version, c.toString(), c.get("source").asText(),
-                LocalDate.parse(c.get("reviewOn").asText()), RULE);
+                """, tenant, id, version, c.toString(), c.get("source").asString(),
+                LocalDate.parse(c.get("reviewOn").asString()), RULE);
     }
 
     public JsonNode current(String tenant, String id) {
@@ -85,11 +85,7 @@ class JdbcStore implements Commands.Store, AiService.Store {
             if (rows.isEmpty()) return null;
             var row = rows.getFirst();
             var node = JSON.createObjectNode();
-            try {
-                node.set("snapshot", JSON.readTree((String) row.get("snapshot")));
-            } catch (java.io.IOException e) {
-                throw new IllegalStateException(e);
-            }
+            node.set("snapshot", JSON.readTree((String) row.get("snapshot")));
             node.put("owner", (String) row.get("owner"));
             node.put("version", (Integer) row.get("version"));
             node.put("approved", (Boolean) row.get("approved"));
@@ -193,22 +189,18 @@ class JdbcStore implements Commands.Store, AiService.Store {
                     where r.tenant_id=? and r.id=?
                     """, tenant, reviewId);
             if (rows.isEmpty()) return null;
-            try {
-                var result = (com.fasterxml.jackson.databind.node.ObjectNode)
-                        JSON.readTree((String) rows.getFirst().get("results"));
-                result.put("decisionId", (String) rows.getFirst().get("decisionId"));
-                result.put("version", (Integer) rows.getFirst().get("version"));
-                var observations = db.queryForList("""
-                        select o.code, o.unit, o.source, o.raw_value as "rawValue", o.validation_error as error
-                        from observations o where o.tenant_id=? and o.batch_id=(
-                            select batch_id from reviews where tenant_id=? and id=?
-                        ) order by o.line_no
-                        """, tenant, tenant, reviewId);
-                result.set("observations", JSON.valueToTree(observations));
-                return result;
-            } catch (java.io.IOException e) {
-                throw new IllegalStateException(e);
-            }
+            var result = (tools.jackson.databind.node.ObjectNode)
+                    JSON.readTree((String) rows.getFirst().get("results"));
+            result.put("decisionId", (String) rows.getFirst().get("decisionId"));
+            result.put("version", (Integer) rows.getFirst().get("version"));
+            var observations = db.queryForList("""
+                    select o.code, o.unit, o.source, o.raw_value as "rawValue", o.validation_error as error
+                    from observations o where o.tenant_id=? and o.batch_id=(
+                        select batch_id from reviews where tenant_id=? and id=?
+                    ) order by o.line_no
+                    """, tenant, tenant, reviewId);
+            result.set("observations", JSON.valueToTree(observations));
+            return result;
         });
     }
 
@@ -277,11 +269,7 @@ class JdbcStore implements Commands.Store, AiService.Store {
                 select snapshot::text from decision_versions where tenant_id=? and decision_id=?
                 and version=? and approved_at is not null
                 """, String.class, tenant, batch.id(), batch.version());
-        try {
-            return JSON.readTree(snapshot);
-        } catch (java.io.IOException e) {
-            throw new IllegalStateException(e);
-        }
+        return JSON.readTree(snapshot);
     }
 
     public void save(String tenant, Batch batch, String hash, UUID id, Review review, String response) {

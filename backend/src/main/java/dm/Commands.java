@@ -1,6 +1,6 @@
 package dm;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import java.nio.charset.StandardCharsets;
 import java.security.*;
 import java.time.LocalDate;
@@ -42,7 +42,7 @@ final class Commands {
 
     String importDemo(Draft draft, String key) {
         var card = draft.card();
-        String id = card.get("id").asText();
+        String id = card.get("id").asString();
         int version = card.get("version").asInt();
         return db.once(tenant, actor, "import", key, hash(json(draft)), () -> {
             db.insert(tenant, draft, hash(draft.body()));
@@ -63,21 +63,21 @@ final class Commands {
         String digest = hash(json(batch));
         return db.once(tenant, actor, "review", key, digest, () -> {
             JsonNode card = db.approved(tenant, batch);
-            if (!batch.month().equals(card.get("period").asText())) throw new IllegalArgumentException("Wrong period");
+            if (!batch.month().equals(card.get("period").asString())) throw new IllegalArgumentException("Wrong period");
             var metrics = JSON.convertValue(card.get("metrics"), Metric[].class);
             var review = ReviewEngine.evaluate(List.of(metrics), batch.rows());
             UUID id = UUID.randomUUID();
             var output = JSON.createObjectNode().put("status", review.status());
             var results = output.putArray("results");
             for (var result : review.results()) {
-                com.fasterxml.jackson.databind.node.ObjectNode row = JSON.valueToTree(result);
+                tools.jackson.databind.node.ObjectNode row = JSON.valueToTree(result);
                 if (result.savingPercent() != null) row.put("savingPercent", result.savingPercent().toPlainString());
                 results.add(row);
             }
             output.put("reviewId", id.toString()).put("version", batch.version()).put("rule", RULE);
             var hypotheses = output.putArray("assumptions");
             for (var a : card.get("assumptions")) {
-                var result = review.results().stream().filter(r -> r.code().equals(a.get("metric").asText()))
+                var result = review.results().stream().filter(r -> r.code().equals(a.get("metric").asString()))
                         .findFirst().orElseThrow();
                 hypotheses.addObject().put("metric", result.code()).put("status", switch (result.status()) {
                     case "MET" -> "CONFIRMED";
@@ -93,11 +93,7 @@ final class Commands {
     }
 
     static String json(Object value) {
-        try {
-            return JSON.writeValueAsString(value);
-        } catch (java.io.IOException e) {
-            throw new IllegalArgumentException("Serialization failed", e);
-        }
+        return JSON.writeValueAsString(value);
     }
 
     static String hash(String text) {

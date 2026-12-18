@@ -1,6 +1,6 @@
 package dm;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import java.time.LocalDate;
 import java.util.*;
 import static dm.DemoFiles.*;
@@ -29,8 +29,8 @@ final class Api {
         return db.once(principal.tenant(), principal.actor(), "import", key,
                 Commands.hash(Commands.json(card)), () -> {
                     JsonNode source = card.get("source");
-                    if (source == null || !source.isTextual()) throw new IllegalArgumentException("Invalid decision schema");
-                    String body = db.evidenceBody(principal.tenant(), source.asText());
+                    if (source == null || !source.isString()) throw new IllegalArgumentException("Invalid decision schema");
+                    String body = db.evidenceBody(principal.tenant(), source.asString());
                     if (body == null) throw new IllegalArgumentException("Unknown source");
                     try {
                         DemoFiles.validateCard(card, body);
@@ -39,7 +39,7 @@ final class Api {
                     }
                     db.insertDraft(principal.tenant(), card);
                     db.audit(principal.tenant(), principal.actor(), "import",
-                            card.get("id").asText(), card.get("version").asInt());
+                            card.get("id").asString(), card.get("version").asInt());
                     return Commands.json(card);
                 });
     }
@@ -138,15 +138,15 @@ final class Api {
     }
 
     private void ownerOnly(JsonNode current) {
-        if (!current.get("owner").asText().equals(principal.actor()))
+        if (!current.get("owner").asString().equals(principal.actor()))
             throw new ApiException(403, "FORBIDDEN", "Only the decision owner");
     }
 
     private static String field(JsonNode body, String name) {
         JsonNode node = body.get(name);
-        if (node == null || !node.isTextual())
+        if (node == null || !node.isString())
             throw new ApiException(400, "FORMAT", "Field " + name + " must be a string");
-        return node.asText();
+        return node.asString();
     }
 
     private static String text(JsonNode body, String name) {

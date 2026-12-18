@@ -1,6 +1,6 @@
 package dm;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -30,9 +30,9 @@ class SearchTest {
         int semanticHits = 0;
         int relevant = 0;
         for (JsonNode query : root.get("search").get("queries")) {
-            String q = query.get("q").asText();
+            String q = query.get("q").asString();
             var wanted = new HashSet<String>();
-            query.get("relevant").forEach(id -> wanted.add(id.asText()));
+            query.get("relevant").forEach(id -> wanted.add(id.asString()));
             relevant += wanted.size();
             var postgres = store.searchDecisions(tenant, q).stream().map(row -> (String) row.get("id")).toList();
             var semantic = SearchEngine.rank(store.decisionDocuments(tenant), q).stream()
@@ -47,10 +47,10 @@ class SearchTest {
     }
 
     private void importDecision(String tenant, JsonNode document) {
-        String id = document.get("id").asText();
-        String text = document.get("text").asText();
+        String id = document.get("id").asString();
+        String text = document.get("text").asString();
         var card = JSON.createObjectNode().put("id", id).put("version", 1).put("owner", "owner")
-                .put("choice", document.get("choice").asText()).put("reason", text)
+                .put("choice", document.get("choice").asString()).put("reason", text)
                 .put("source", "source-" + id).put("quote", text).put("reviewOn", "2026-08-05");
         store.once(tenant, "analyst", "import", "import-" + id, Commands.hash(text), () -> {
             store.insertEvidence(tenant, "source-" + id, text, Commands.hash(text));

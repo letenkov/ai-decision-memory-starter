@@ -56,7 +56,7 @@ class PostgresTest {
     @Test
     void rollbackAfterWritingEvidence() throws Exception {
         var d = files.draft();
-        ((com.fasterxml.jackson.databind.node.ObjectNode) d.card()).put("version",2);
+        ((tools.jackson.databind.node.ObjectNode) d.card()).put("version",2);
         assertThrows(DataAccessException.class, () -> analyst.importDemo(d,"retry"));
         scoped(() -> {
             for (var table : new String[]{"evidence","decisions","decision_versions","requests","audit_events"})

@@ -1,7 +1,7 @@
 package dm;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 import org.springframework.stereotype.Component;
 import java.time.LocalDate;
 import java.util.*;
@@ -54,7 +54,7 @@ final class AiService {
     String retrospective(Auth.Principal principal, String decisionId, JsonNode body, String key) {
         UUID reviewId = uuid(body, "reviewId");
         JsonNode review = db.reviewInput(principal.tenant(), reviewId);
-        if (review == null || !decisionId.equals(review.get("decisionId").asText()))
+        if (review == null || !decisionId.equals(review.get("decisionId").asString()))
             throw new ApiException(404, "NOT_FOUND", "Review not found");
         int version = review.get("version").asInt();
         return db.once(principal.tenant(), principal.actor(), "ai-retrospective", key,
@@ -102,15 +102,15 @@ final class AiService {
     static void validateExtraction(JsonNode data, String evidenceId, String text) {
         if (data == null || !data.path("claims").isArray()) throw invalidOutput();
         for (JsonNode claim : data.get("claims")) {
-            if (claim.path("field").asText().isBlank() || !evidenceId.equals(claim.path("sourceId").asText()))
+            if (claim.path("field").asString().isBlank() || !evidenceId.equals(claim.path("sourceId").asString()))
                 throw invalidOutput();
             JsonNode value = claim.get("value");
             JsonNode quote = claim.get("quote");
-            if (value == null || !(value.isTextual() || value.isNull()) || quote == null
-                    || !(quote.isTextual() || quote.isNull())) throw invalidOutput();
+            if (value == null || !(value.isString() || value.isNull()) || quote == null
+                    || !(quote.isString() || quote.isNull())) throw invalidOutput();
             if (value.isNull()) {
                 if (!quote.isNull()) throw invalidOutput();
-            } else if (quote.isNull() || quote.asText().isBlank() || !text.contains(quote.asText())) {
+            } else if (quote.isNull() || quote.asString().isBlank() || !text.contains(quote.asString())) {
                 throw new ApiException(502, "AI_OUTPUT", "Claim quote does not match the evidence");
             }
         }
@@ -120,18 +120,18 @@ final class AiService {
         if (data == null || !data.path("observations").isArray() || !data.path("explanations").isArray()
                 || !data.path("questions").isArray()) throw invalidOutput();
         var sources = new HashSet<String>();
-        sources.add("review:" + review.get("reviewId").asText());
-        for (JsonNode input : review.get("observations")) sources.add(input.get("source").asText());
+        sources.add("review:" + review.get("reviewId").asString());
+        for (JsonNode input : review.get("observations")) sources.add(input.get("source").asString());
         for (JsonNode fact : data.get("observations")) {
-            if (fact.path("fact").asText().isBlank() || !sources.contains(fact.path("source").asText()))
+            if (fact.path("fact").asString().isBlank() || !sources.contains(fact.path("source").asString()))
                 throw invalidOutput();
         }
         for (JsonNode explanation : data.get("explanations")) {
-            if (explanation.path("text").asText().isBlank() || !sources.contains(explanation.path("source").asText()))
+            if (explanation.path("text").asString().isBlank() || !sources.contains(explanation.path("source").asString()))
                 throw invalidOutput();
         }
         for (JsonNode question : data.get("questions")) {
-            if (!question.isTextual() || question.asText().isBlank()) throw invalidOutput();
+            if (!question.isString() || question.asString().isBlank()) throw invalidOutput();
         }
     }
 
@@ -149,9 +149,9 @@ final class AiService {
 
     private static String text(JsonNode body, String name) {
         JsonNode node = body.get(name);
-        if (node == null || !node.isTextual() || node.asText().isBlank())
+        if (node == null || !node.isString() || node.asString().isBlank())
             throw new ApiException(400, "FORMAT", "Field " + name + " must be a nonempty string");
-        return node.asText();
+        return node.asString();
     }
 
     private static int positiveInt(JsonNode body, String name) {

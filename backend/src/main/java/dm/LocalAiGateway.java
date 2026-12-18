@@ -1,8 +1,8 @@
 package dm;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 import java.time.LocalDate;
 import java.util.*;
 import java.util.regex.*;
@@ -85,24 +85,24 @@ final class LocalAiGateway implements AiGateway {
         data.putArray("explanations");
         var questions = data.putArray("questions");
         for (JsonNode result : review.get("results")) {
-            String code = result.get("code").asText();
-            String status = result.get("status").asText();
-            String source = "review:" + review.get("reviewId").asText();
+            String code = result.get("code").asString();
+            String status = result.get("status").asString();
+            String source = "review:" + review.get("reviewId").asString();
             String unit = "";
             for (JsonNode input : review.get("observations")) {
-                if (code.equals(input.get("code").asText())) {
-                    source = input.get("source").asText();
-                    unit = input.get("unit").asText();
+                if (code.equals(input.get("code").asString())) {
+                    source = input.get("source").asString();
+                    unit = input.get("unit").asString();
                     break;
                 }
             }
             StringBuilder fact = new StringBuilder(code).append(": ").append(status);
             if (!result.get("actual").isNull()) {
-                fact.append("; факт ").append(result.get("actual").asText());
+                fact.append("; факт ").append(result.get("actual").asString());
                 if (!unit.isBlank()) fact.append(' ').append(unit);
             }
             if (!result.get("savingPercent").isNull()) {
-                fact.append("; экономия ").append(result.get("savingPercent").asText()).append('%');
+                fact.append("; экономия ").append(result.get("savingPercent").asString()).append('%');
             }
             observations.addObject().put("fact", fact.toString()).put("source", source);
             if (status.equals("MISSED")) questions.add("Почему метрика " + code + " отклонилась от цели?");
@@ -123,7 +123,7 @@ final class LocalAiGateway implements AiGateway {
 
     private static void set(ArrayNode claims, String field, String value, String source, String quote) {
         for (JsonNode claim : claims) {
-            if (claim.get("field").asText().equals(field)) {
+            if (claim.get("field").asString().equals(field)) {
                 ((ObjectNode) claim).put("value", value).put("quote", quote);
                 return;
             }

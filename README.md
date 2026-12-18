@@ -27,7 +27,7 @@ scripts/verify_m3.sh         # M1 + frontend + HTTP-smoke local/manual чере�
 
 Скрипты создают отдельные проекты Compose со случайными паролями и портами.
 Критерий полного успеха — `PASS M1` и `PASS M3`. Временные стенды и процессы
-удаляются при выходе. Текущий результат: 42 JUnit-теста, precision/recall/цитаты
+удаляются при выходе. Текущий результат: 45 JUnit-тестов, precision/recall/цитаты
 13/13, Recall@5 PostgreSQL 2/5 и локального semantic-поиска 5/5.
 
 ## Ручная демонстрация
@@ -88,8 +88,8 @@ export DM_AI_BASE_URL=http://127.0.0.1:11434
 java -jar target/memory.jar api
 ```
 
-Spring AI сам добавляет `/v1/chat/completions`, поэтому `/v1` в
-`DM_AI_BASE_URL` не нужен. API-ключ Ollama не требуется. Для повторения
+Приложение автоматически добавляет `/v1` к `DM_AI_BASE_URL`, если его нет;
+можно также передать адрес уже с `/v1`. API-ключ Ollama не требуется. Для повторения
 оценки на синтетической разметке выполните из `backend`
 `java -jar target/memory.jar eval-ai ollama`. Результаты: [оценка ИИ](docs/04-ai/evals.md).
 

@@ -1,6 +1,6 @@
 package dm;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 
 interface AiGateway {
     String provider();

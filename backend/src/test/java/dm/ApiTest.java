@@ -1,16 +1,17 @@
 package dm;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.http.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.client.RestTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import javax.sql.DataSource;
 import java.nio.file.Files;
@@ -21,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 @EnabledIfEnvironmentVariable(named = "DM_TEST_POSTGRES", matches = "1")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@AutoConfigureRestTestClient
 class ApiTest {
     private static final String A = UUID.randomUUID().toString();
     private static final String B = UUID.randomUUID().toString();
@@ -38,7 +40,7 @@ class ApiTest {
     }
 
     @Autowired
-    TestRestTemplate http;
+    RestTestClient http;
     @Autowired
     DataSource source;
 
@@ -47,7 +49,12 @@ class ApiTest {
         if (token != null) headers.setBearerAuth(token);
         if (key != null) headers.set("Idempotency-Key", key);
         headers.setContentType(MediaType.APPLICATION_JSON);
-        return http.exchange(path, HttpMethod.valueOf(method), new HttpEntity<>(body, headers), String.class);
+        var request = http.method(HttpMethod.valueOf(method)).uri(path)
+                .headers(target -> target.addAll(headers));
+        var result = body == null
+                ? request.exchange().expectBody(String.class).returnResult()
+                : request.body(body).exchange().expectBody(String.class).returnResult();
+        return ResponseEntity.status(result.getStatus()).body(result.getResponseBody());
     }
 
     private ResponseEntity<String> post(String path, String token, String key, Object body) {
@@ -59,20 +66,19 @@ class ApiTest {
         for (int i = 0; i < params.length; i += 2) builder.queryParam(params[i], params[i + 1]);
         var headers = new HttpHeaders();
         if (token != null) headers.setBearerAuth(token);
-        return http.exchange(builder.build().encode().toUri(), HttpMethod.GET, new HttpEntity<>(headers), String.class);
+        var result = http.get().uri(builder.build().encode().toUri())
+                .headers(target -> target.addAll(headers))
+                .exchange().expectBody(String.class).returnResult();
+        return ResponseEntity.status(result.getStatus()).body(result.getResponseBody());
     }
 
     private JsonNode json(ResponseEntity<String> response) {
-        try {
-            return JSON.readTree(response.getBody());
-        } catch (java.io.IOException e) {
-            throw new AssertionError(e);
-        }
+        return JSON.readTree(response.getBody());
     }
 
     private void expect(ResponseEntity<String> response, int status, String code) {
         assertEquals(status, response.getStatusCode().value(), response.getBody());
-        if (code != null) assertEquals(code, json(response).get("code").asText(), response.getBody());
+        if (code != null) assertEquals(code, json(response).get("code").asString(), response.getBody());
     }
 
     private static String minutes() throws Exception {
@@ -80,7 +86,7 @@ class ApiTest {
     }
 
     private static JsonNode card(String source) throws Exception {
-        var card = (com.fasterxml.jackson.databind.node.ObjectNode)
+        var card = (tools.jackson.databind.node.ObjectNode)
                 JSON.readTree(Files.readString(Path.of("../fixtures/decisions/001.json")));
         card.put("source", source);
         return card;
@@ -109,9 +115,9 @@ class ApiTest {
         expect(post("/api/v1/evidence", "sa", "e1", Map.of("id", "minutes-1", "text", minutes())), 200, null);
         var extraction = post("/api/v1/evidence/extraction", "sa", "ai1", Map.of("sourceId", "minutes-1", "version", 1));
         expect(extraction, 200, null);
-        assertEquals("local", json(extraction).get("provider").asText());
-        assertEquals("extract-v2", json(extraction).get("promptVersion").asText());
-        assertEquals("Передать поддержку поставщику Б", json(extraction).at("/claims/0/value").asText());
+        assertEquals("local", json(extraction).get("provider").asString());
+        assertEquals("extract-v2", json(extraction).get("promptVersion").asString());
+        assertEquals("Передать поддержку поставщику Б", json(extraction).at("/claims/0/value").asString());
         assertEquals(extraction.getBody(), post("/api/v1/evidence/extraction", "sa", "ai1",
                 Map.of("sourceId", "minutes-1", "version", 1)).getBody());
         expect(post("/api/v1/evidence/extraction", "xa", "ai1", Map.of("sourceId", "minutes-1", "version", 1)), 404, "NOT_FOUND");
@@ -119,40 +125,40 @@ class ApiTest {
         assertEquals(0, count(X, "ai_runs"));
         var submitted = post("/api/v1/decisions", "sa", "d1", card("minutes-1"));
         expect(submitted, 200, null);
-        assertEquals(ID, json(submitted).get("id").asText());
+        assertEquals(ID, json(submitted).get("id").asString());
         assertEquals(submitted.getBody(), post("/api/v1/decisions", "sa", "d1", card("minutes-1")).getBody());
         var got = call("GET", "/api/v1/decisions/" + ID, "su", null, null);
         expect(got, 200, null);
-        assertEquals("Передать поддержку поставщику Б", json(got).get("choice").asText());
+        assertEquals("Передать поддержку поставщику Б", json(got).get("choice").asString());
         expect(post("/api/v1/decisions/" + ID + "/approval", "so", "a1", Map.of("expectedVersion", 1)), 200, null);
         var review = post("/api/v1/decisions/" + ID + "/reviews", "sa", "r1", batch(1, "2026-07", rows("T01")));
         expect(review, 200, null);
-        assertEquals("PARTIAL", json(review).get("status").asText());
-        assertEquals("12.00", json(review).at("/results/0/savingPercent").asText());
-        assertEquals("REFUTED", json(review).at("/assumptions/0/status").asText());
+        assertEquals("PARTIAL", json(review).get("status").asString());
+        assertEquals("12.00", json(review).at("/results/0/savingPercent").asString());
+        assertEquals("REFUTED", json(review).at("/assumptions/0/status").asString());
         assertEquals(review.getBody(), post("/api/v1/decisions/" + ID + "/reviews", "sa", "r1",
                 batch(1, "2026-07", rows("T01"))).getBody());
-        String reviewId = json(review).get("reviewId").asText();
+        String reviewId = json(review).get("reviewId").asString();
         var retrospective = post("/api/v1/decisions/" + ID + "/retrospective", "so", "retro1",
                 Map.of("reviewId", reviewId));
         expect(retrospective, 200, null);
         assertEquals(3, json(retrospective).get("observations").size());
         assertEquals(0, json(retrospective).get("explanations").size());
-        assertEquals("Почему метрика cost отклонилась от цели?", json(retrospective).at("/questions/0").asText());
+        assertEquals("Почему метрика cost отклонилась от цели?", json(retrospective).at("/questions/0").asString());
         assertEquals(retrospective.getBody(), post("/api/v1/decisions/" + ID + "/retrospective", "so", "retro1",
                 Map.of("reviewId", reviewId)).getBody());
         assertEquals(2, count(A, "ai_runs"));
         var lesson = post("/api/v1/decisions/" + ID + "/lessons", "so", "l1",
                 Map.of("reviewId", reviewId, "text", "При сравнении ставок запросить расшифровку"));
         expect(lesson, 200, null);
-        assertEquals(reviewId, json(lesson).get("reviewId").asText());
+        assertEquals(reviewId, json(lesson).get("reviewId").asString());
         assertEquals(1, count(A, "decisions"));
         assertEquals(1, count(A, "reviews"));
         assertEquals(1, count(A, "lessons"));
         var registry = call("GET", "/api/v1/decisions", "su", null, null);
         expect(registry, 200, null);
         assertEquals(1, json(registry).size());
-        assertEquals(ID, json(registry).get(0).get("id").asText());
+        assertEquals(ID, json(registry).get(0).get("id").asString());
         assertTrue(json(registry).get(0).get("approved").asBoolean());
         assertEquals(1, json(get("/api/v1/decisions", "su", "owner", OWNER)).size());
         assertEquals(0, json(get("/api/v1/decisions", "su", "owner", "other")).size());
@@ -165,21 +171,22 @@ class ApiTest {
                 .get(0).get("overdue").asBoolean());
         var audit = call("GET", "/api/v1/decisions/" + ID + "/audit", "su", null, null);
         expect(audit, 200, null);
-        assertEquals(List.of("import", "approve", "review", "retrospective", "lesson"), json(audit).findValuesAsText("action"));
+        assertEquals(List.of("import", "approve", "review", "retrospective", "lesson"),
+                json(audit).findValues("action").stream().map(JsonNode::asString).toList());
         var found = get("/api/v1/lessons/search", "su", "q", "расшифровку");
         expect(found, 200, null);
         assertEquals(1, json(found).size());
-        assertEquals(ID, json(found).get(0).get("decisionId").asText());
-        assertEquals(reviewId, json(found).get(0).get("reviewId").asText());
+        assertEquals(ID, json(found).get(0).get("decisionId").asString());
+        assertEquals(reviewId, json(found).get(0).get("reviewId").asString());
         assertEquals(0, json(get("/api/v1/lessons/search", "xa", "q", "расшифровку")).size());
         var semantic = get("/api/v1/search/decisions", "su", "q", "сопровождение", "mode", "semantic");
         expect(semantic, 200, null);
-        assertEquals("local-semantic-v1", json(semantic).get("engine").asText());
-        assertEquals(ID, json(semantic).at("/results/0/id").asText());
+        assertEquals("local-semantic-v1", json(semantic).get("engine").asString());
+        assertEquals(ID, json(semantic).at("/results/0/id").asString());
         var postgres = get("/api/v1/search/decisions", "su", "q", "поддержку", "mode", "postgres");
         expect(postgres, 200, null);
-        assertEquals("postgresql-ilike", json(postgres).get("engine").asText());
-        assertEquals(ID, json(postgres).at("/results/0/id").asText());
+        assertEquals("postgresql-ilike", json(postgres).get("engine").asString());
+        assertEquals(ID, json(postgres).at("/results/0/id").asString());
         assertEquals(0, json(get("/api/v1/search/decisions", "xa", "q", "поддержка")).at("/results").size());
     }
 
@@ -206,7 +213,7 @@ class ApiTest {
         expect(post("/api/v1/evidence", "ea", null, Map.of("id", "x", "text", "y")), 400, "FORMAT");
         expect(call("POST", "/api/v1/evidence", "ea", "e2", "{"), 400, "FORMAT");
         var misquoted = card("minutes-1");
-        ((com.fasterxml.jackson.databind.node.ObjectNode) misquoted).put("quote", "other");
+        ((tools.jackson.databind.node.ObjectNode) misquoted).put("quote", "other");
         expect(post("/api/v1/decisions", "ea", "d2", misquoted), 422, "RULE");
         expect(post("/api/v1/decisions", "ea", "d3", card("absent")), 422, "RULE");
         var invalid = List.of(
@@ -215,15 +222,15 @@ class ApiTest {
                 Map.of("code", "incidents", "unit", "COUNT", "value", "8", "source", ""));
         var review = post("/api/v1/decisions/" + ID + "/reviews", "ea", "r1", batch(1, "2026-07", invalid));
         expect(review, 200, null);
-        assertEquals("INCOMPLETE", json(review).get("status").asText());
-        assertEquals("NUMBER", json(review).at("/results/0/error").asText());
-        assertEquals("PERCENT", json(review).at("/results/1/error").asText());
-        assertEquals("SOURCE", json(review).at("/results/2/error").asText());
+        assertEquals("INCOMPLETE", json(review).get("status").asString());
+        assertEquals("NUMBER", json(review).at("/results/0/error").asString());
+        assertEquals("PERCENT", json(review).at("/results/1/error").asString());
+        assertEquals("SOURCE", json(review).at("/results/2/error").asString());
         var unknown = List.of(Map.of("code", "other", "unit", "RUB", "value", "1", "source", "x"));
         expect(post("/api/v1/decisions/" + ID + "/reviews", "ea", "r2", batch(1, "2026-07", unknown)), 422, "RULE");
         expect(post("/api/v1/decisions/" + ID + "/reviews", "ea", "r3", batch(1, "2026-06", rows("T01"))), 422, "RULE");
         expect(post("/api/v1/decisions/" + ID + "/reviews", "ea", "r1", batch(1, "2026-07", rows("T01"))), 409, "CONFLICT");
-        String reviewId = json(review).get("reviewId").asText();
+        String reviewId = json(review).get("reviewId").asString();
         expect(post("/api/v1/decisions/" + ID + "/retrospective", "eu", "retro0",
                 Map.of("reviewId", reviewId)), 403, "FORBIDDEN");
         expect(post("/api/v1/decisions/" + ID + "/retrospective", "xo", "retro0",

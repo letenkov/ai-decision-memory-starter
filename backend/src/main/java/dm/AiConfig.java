@@ -19,8 +19,10 @@ class AiConfig {
             case "manual" -> new ManualAiGateway();
             case "local" -> new LocalAiGateway();
             case "openai" -> new SpringAiGateway("openai", baseUrl, apiKey, model);
-            case "ollama" -> new SpringAiGateway("ollama",
-                    baseUrl.isBlank() ? "http://127.0.0.1:11434" : baseUrl, "ollama", model);
+            case "ollama" -> {
+                String url = (baseUrl.isBlank() ? "http://127.0.0.1:11434" : baseUrl).replaceAll("/+$", "");
+                yield new SpringAiGateway("ollama", url.endsWith("/v1") ? url : url + "/v1", "ollama", model);
+            }
             default -> throw new IllegalStateException("Unknown DM_AI_PROVIDER: " + provider);
         };
     }

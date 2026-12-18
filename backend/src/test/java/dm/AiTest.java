@@ -1,9 +1,13 @@
 package dm;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
+import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicReference;
 import static dm.DemoFiles.JSON;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -15,12 +19,12 @@ class AiTest {
         String text = Files.readString(Path.of("../fixtures/meeting-minutes/001.md"));
         JsonNode result = gateway.extract("minutes-1", 1, text).data();
         assertEquals(12, result.get("claims").size());
-        assertEquals("Передать поддержку поставщику Б", claim(result, "choice").get("value").asText());
-        assertEquals("800000", claim(result, "cost.target").get("value").asText());
-        assertEquals("99.9", claim(result, "sla.target").get("value").asText());
-        assertEquals("10", claim(result, "incidents.target").get("value").asText());
+        assertEquals("Передать поддержку поставщику Б", claim(result, "choice").get("value").asString());
+        assertEquals("800000", claim(result, "cost.target").get("value").asString());
+        assertEquals("99.9", claim(result, "sla.target").get("value").asString());
+        assertEquals("10", claim(result, "incidents.target").get("value").asString());
         for (JsonNode claim : result.get("claims")) {
-            if (!claim.get("value").isNull()) assertTrue(text.contains(claim.get("quote").asText()));
+            if (!claim.get("value").isNull()) assertTrue(text.contains(claim.get("quote").asString()));
         }
 
         String noDate = text.replace(" от 15.01.2026", "");
@@ -48,8 +52,8 @@ class AiTest {
         JsonNode result = gateway.retrospective(review).data();
         assertEquals(2, result.get("observations").size());
         assertEquals(0, result.get("explanations").size());
-        assertEquals("Почему метрика cost отклонилась от цели?", result.get("questions").get(0).asText());
-        assertEquals("report-cost", result.get("observations").get(0).get("source").asText());
+        assertEquals("Почему метрика cost отклонилась от цели?", result.get("questions").get(0).asString());
+        assertEquals("report-cost", result.get("observations").get(0).get("source").asString());
     }
 
     @Test
@@ -70,6 +74,57 @@ class AiTest {
     }
 
     @Test
+    void realAdapterUsesOpenAiCompatibleProtocol() throws Exception {
+        var request = new AtomicReference<StubRequest>();
+        var server = stub(200, "{\"claims\":[]}", request);
+        try {
+            var result = AiConfig.gateway("ollama", baseUrl(server), "", "qwen3.8:27b")
+                    .extract("eval-source", 1, "Синтетический протокол");
+            assertEquals(0, result.data().get("claims").size());
+            assertEquals("qwen3.8:27b", result.model());
+            assertEquals(12, result.inputTokens());
+            assertEquals(3, result.outputTokens());
+            assertEquals("/v1/chat/completions", request.get().path());
+            assertEquals("Bearer ollama", request.get().authorization());
+            JsonNode body = JSON.readTree(request.get().body());
+            assertEquals("qwen3.8:27b", body.get("model").asString());
+            assertEquals("json_object", body.at("/response_format/type").asString());
+            assertEquals("none", body.get("reasoning_effort").asString());
+            assertEquals(4096, body.get("max_completion_tokens").asInt());
+            assertEquals("system", body.at("/messages/0/role").asString());
+            assertTrue(body.at("/messages/1/content").asString().contains("Синтетический протокол"));
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void realAdapterRejectsInvalidJson() throws Exception {
+        var server = stub(200, "not-json", new AtomicReference<>());
+        try {
+            var gateway = AiConfig.gateway("ollama", baseUrl(server), "", "qwen3.8:27b");
+            var error = assertThrows(ApiException.class, () -> gateway.extract("eval-source", 1, "text"));
+            assertEquals(502, error.status);
+            assertEquals("AI_PROVIDER", error.code);
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void realAdapterMapsProviderError() throws Exception {
+        var server = stub(500, "provider failed", new AtomicReference<>());
+        try {
+            var gateway = AiConfig.gateway("ollama", baseUrl(server), "", "qwen3.8:27b");
+            var error = assertThrows(ApiException.class, () -> gateway.extract("eval-source", 1, "text"));
+            assertEquals(502, error.status);
+            assertEquals("AI_PROVIDER", error.code);
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
     void realAdapterNormalizesPresentationOnly() {
         var data = JSON.createObjectNode();
         var claims = data.putArray("claims");
@@ -77,9 +132,9 @@ class AiTest {
         claims.addObject().put("field", "reason").put("value", "более низкая ставка");
         claims.addObject().put("field", "alternative.rejection").put("value", "отсутствия скидки");
         SpringAiGateway.normalizeExtraction(data);
-        assertEquals("Передать поддержку поставщику Б", data.at("/claims/0/value").asText());
-        assertEquals("Более низкая ставка", data.at("/claims/1/value").asText());
-        assertEquals("отсутствия скидки", data.at("/claims/2/value").asText());
+        assertEquals("Передать поддержку поставщику Б", data.at("/claims/0/value").asString());
+        assertEquals("Более низкая ставка", data.at("/claims/1/value").asString());
+        assertEquals("отсутствия скидки", data.at("/claims/2/value").asString());
     }
 
     @Test
@@ -108,9 +163,37 @@ class AiTest {
         assertEquals(5, result.at("/search/semanticRecallAt5/denominator").asInt());
     }
 
+    private record StubRequest(String path, String body, String authorization) {}
+
+    private static HttpServer stub(int status, String content, AtomicReference<StubRequest> request) throws Exception {
+        String response = """
+                {"id":"chatcmpl-test","object":"chat.completion","created":1,"model":"qwen3.8:27b",
+                "choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":%s}}],
+                "usage":{"prompt_tokens":12,"completion_tokens":3,"total_tokens":15}}
+                """.formatted(Commands.json(content));
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            request.set(new StubRequest(exchange.getRequestURI().getPath(),
+                    new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8),
+                    exchange.getRequestHeaders().getFirst("Authorization")));
+            byte[] bytes = response.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(status, bytes.length);
+            try (exchange) {
+                exchange.getResponseBody().write(bytes);
+            }
+        });
+        server.start();
+        return server;
+    }
+
+    private static String baseUrl(HttpServer server) {
+        return "http://127.0.0.1:" + server.getAddress().getPort();
+    }
+
     private static JsonNode claim(JsonNode result, String field) {
         for (JsonNode claim : result.get("claims")) {
-            if (claim.get("field").asText().equals(field)) return claim;
+            if (claim.get("field").asString().equals(field)) return claim;
         }
         throw new AssertionError("Missing claim " + field);
     }

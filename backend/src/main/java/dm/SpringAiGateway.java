@@ -1,15 +1,15 @@
 package dm;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.openai.OpenAiChatModel;
 import org.springframework.ai.openai.OpenAiChatOptions;
-import org.springframework.ai.openai.api.OpenAiApi;
-import org.springframework.ai.openai.api.ResponseFormat;
+import org.springframework.ai.openai.OpenAiChatModel.ResponseFormat;
+import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
 
@@ -50,12 +50,12 @@ final class SpringAiGateway implements AiGateway {
         if (apiKey.isBlank()) throw new IllegalStateException("DM_AI_API_KEY is required for " + provider);
         this.provider = provider;
         configuredModel = model;
-        var apiBuilder = OpenAiApi.builder().apiKey(apiKey);
-        if (!baseUrl.isBlank()) apiBuilder.baseUrl(baseUrl);
-        var options = OpenAiChatOptions.builder().model(model).temperature(0.0)
+        var options = OpenAiChatOptions.builder();
+        options.apiKey(apiKey).model(model).temperature(0.0).timeout(Duration.ofSeconds(60)).maxRetries(0)
                 .responseFormat(ResponseFormat.builder().type(ResponseFormat.Type.JSON_OBJECT).build());
+        if (!baseUrl.isBlank()) options.baseUrl(baseUrl);
         if (provider.equals("ollama")) options.reasoningEffort("none").maxCompletionTokens(4096);
-        chat = OpenAiChatModel.builder().openAiApi(apiBuilder.build()).defaultOptions(options.build()).build();
+        chat = OpenAiChatModel.builder().options(options.build()).build();
     }
 
     public String provider() {
@@ -71,10 +71,10 @@ final class SpringAiGateway implements AiGateway {
 
     static void normalizeExtraction(JsonNode data) {
         for (JsonNode claim : data.path("claims")) {
-            String field = claim.path("field").asText();
+            String field = claim.path("field").asString();
             if (!field.equals("choice") && !field.equals("reason") && !field.equals("alternative.option")
-                    && !field.equals("owner") || !claim.path("value").isTextual()) continue;
-            String value = claim.get("value").asText().trim().replaceFirst("\\.$", "");
+                    && !field.equals("owner") || !claim.path("value").isString()) continue;
+            String value = claim.get("value").asString().trim().replaceFirst("\\.$", "");
             if (!value.isEmpty()) ((ObjectNode) claim)
                     .put("value", value.substring(0, 1).toUpperCase(Locale.ROOT) + value.substring(1));
         }
@@ -99,7 +99,7 @@ final class SpringAiGateway implements AiGateway {
                     usage == null || usage.getPromptTokens() == null ? 0 : usage.getPromptTokens(),
                     usage == null || usage.getCompletionTokens() == null ? 0 : usage.getCompletionTokens());
         } catch (Exception e) {
-            throw new ApiException(502, "AI_PROVIDER", "Model request failed or returned invalid JSON");
+            throw new ApiException(502, "AI_PROVIDER", "Model request failed or returned invalid JSON", e);
         }
     }
 }

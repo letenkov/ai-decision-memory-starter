@@ -1,7 +1,8 @@
 package dm;
 
-import com.fasterxml.jackson.core.JsonParser;
-import com.fasterxml.jackson.databind.*;
+import tools.jackson.core.StreamReadFeature;
+import tools.jackson.databind.*;
+import tools.jackson.databind.json.JsonMapper;
 import java.io.*;
 import java.nio.file.*;
 import java.time.*;
@@ -10,9 +11,10 @@ import java.util.*;
 import static dm.ReviewEngine.*;
 
 final class DemoFiles {
-    static final ObjectMapper JSON = new ObjectMapper()
-            .enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
-            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
+    static final ObjectMapper JSON = JsonMapper.builder()
+            .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
+            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+            .build();
     static final String SOURCE = "meeting-minutes/001.md";
     private final Path root;
 
@@ -39,19 +41,19 @@ final class DemoFiles {
 
     static void validate(JsonNode card, String body) throws IOException {
         validateCard(card, body);
-        check(SOURCE.equals(card.get("source").asText()), "Unregistered source");
+        check(SOURCE.equals(card.get("source").asString()), "Unregistered source");
     }
 
     static void validateCard(JsonNode card, String body) throws IOException {
         try (var schema = DemoFiles.class.getResourceAsStream("/decision.schema.json")) {
             check(matches(card, JSON.readTree(schema)), "Invalid decision schema");
         }
-        check(body.contains(card.get("quote").asText()), "Missing quote");
-        var end = YearMonth.parse(card.get("period").asText()).atEndOfMonth();
-        check(LocalDate.parse(card.get("reviewOn").asText()).isAfter(end), "Invalid review date");
+        check(body.contains(card.get("quote").asString()), "Missing quote");
+        var end = YearMonth.parse(card.get("period").asString()).atEndOfMonth();
+        check(LocalDate.parse(card.get("reviewOn").asString()).isAfter(end), "Invalid review date");
         var codes = new HashSet<String>();
-        for (var m : card.get("metrics")) check(codes.add(m.get("code").asText()), "Duplicate metric");
-        for (var a : card.get("assumptions")) check(codes.contains(a.get("metric").asText()), "Invalid reference");
+        for (var m : card.get("metrics")) check(codes.add(m.get("code").asString()), "Duplicate metric");
+        for (var a : card.get("assumptions")) check(codes.contains(a.get("metric").asString()), "Invalid reference");
     }
 
     // Only the keywords used by the bundled decision schema. String fields must also be nonblank.
@@ -65,10 +67,10 @@ final class DemoFiles {
             for (var item : schema.get("enum")) if (value.equals(item)) return true;
             return false;
         }
-        return switch (schema.get("type").asText()) {
+        return switch (schema.get("type").asString()) {
             case "object" -> {
                 if (!value.isObject()) yield false;
-                for (var key : schema.get("required")) if (!value.has(key.asText())) yield false;
+                for (var key : schema.get("required")) if (!value.has(key.asString())) yield false;
                 for (var field : value.properties()) {
                     var child = schema.get("properties").get(field.getKey());
                     if (child == null || !matches(field.getValue(), child)) yield false;
@@ -84,11 +86,11 @@ final class DemoFiles {
                     && value.intValue() >= schema.get("minimum").asInt();
             case "null" -> value.isNull();
             case "string" -> {
-                if (!value.isTextual() || value.asText().isBlank()) yield false;
-                String text = value.asText();
+                if (!value.isString() || value.asString().isBlank()) yield false;
+                String text = value.asString();
                 if (schema.has("format")) LocalDate.parse(text);
                 yield text.length() >= schema.path("minLength").asInt()
-                        && (!schema.has("pattern") || text.matches(schema.get("pattern").asText()));
+                        && (!schema.has("pattern") || text.matches(schema.get("pattern").asString()));
             }
             default -> throw new IllegalArgumentException("Unsupported schema");
         };

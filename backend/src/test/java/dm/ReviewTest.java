@@ -3,7 +3,7 @@ package dm;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.*;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.node.ObjectNode;
 import java.math.BigDecimal;
 import java.nio.file.*;
 import java.util.*;
@@ -19,9 +19,9 @@ class ReviewTest {
     void reference(String name) throws Exception {
         var card = files.draft().card();
         var batch = files.batch(name);
-        assertEquals(card.get("id").asText(), batch.id());
+        assertEquals(card.get("id").asString(), batch.id());
         assertEquals(card.get("version").asInt(), batch.version());
-        assertEquals(card.get("period").asText(), batch.month());
+        assertEquals(card.get("period").asString(), batch.month());
         var result = evaluate(List.of(JSON.convertValue(card.get("metrics"), Metric[].class)), batch.rows());
         var expected = Files.readAllLines(Path.of("../fixtures/expected.csv"));
         var header = List.of(expected.getFirst().split(","));

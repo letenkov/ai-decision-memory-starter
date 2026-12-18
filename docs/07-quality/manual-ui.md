@@ -74,8 +74,9 @@ export DM_AI_BASE_URL=http://127.0.0.1:11434
 java -jar target/memory.jar api
 ```
 
-`/v1` в `DM_AI_BASE_URL` не добавляйте: Spring AI формирует этот путь сам.
-PostgreSQL по-прежнему работает в Docker. Оценка модели на синтетической
+В `DM_AI_BASE_URL` можно указать корень сервера или адрес с `/v1`: приложение
+нормализует путь автоматически. PostgreSQL по-прежнему работает в Docker.
+Оценка модели на синтетической
 разметке запускается из каталога `backend` командой `java -jar target/memory.jar
 eval-ai ollama`.
 

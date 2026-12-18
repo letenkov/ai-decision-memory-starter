@@ -1,6 +1,6 @@
 package dm;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import java.nio.file.Path;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -17,10 +17,10 @@ class CommandTest {
         var body = new Commands(store,"demo","analyst").review(files.batch(name),name);
         assertEquals(store.saved, body);
         var result = DemoFiles.JSON.readTree(body);
-        assertEquals(result.get("reviewId").asText(), store.audited);
-        assertEquals(hypothesis, result.at("/assumptions/0/status").asText());
+        assertEquals(result.get("reviewId").asString(), store.audited);
+        assertEquals(hypothesis, result.at("/assumptions/0/status").asString());
         assertEquals(1, result.get("version").asInt());
-        if (name.equals("T01")) assertEquals("12.00", result.at("/results/0/savingPercent").asText());
+        if (name.equals("T01")) assertEquals("12.00", result.at("/results/0/savingPercent").asString());
     }
 
     private static class RecordingStore implements Commands.Store {
