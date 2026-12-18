@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react';
 import { api, getToken, setToken } from './api';
-import type { AuditEvent, CalendarItem, Decision, LessonMatch, RegistryItem, Review } from './api';
+import type {
+  AuditEvent, CalendarItem, Decision, DecisionSearch, Extraction,
+  LessonMatch, RegistryItem, Retrospective, Review,
+} from './api';
 
-type View = 'registry' | 'calendar' | 'lessons';
+type View = 'registry' | 'calendar' | 'lessons' | 'draft' | 'similar';
 
 export default function App() {
   const [view, setView] = useState<View>('registry');
@@ -27,9 +30,9 @@ export default function App() {
           size={40}
         />
         <button onClick={() => { setToken(token); setError(''); }}>Сохранить токен</button>
-        {(['registry', 'calendar', 'lessons'] as View[]).map((name) => (
+        {(['registry', 'calendar', 'lessons', 'draft', 'similar'] as View[]).map((name) => (
           <button key={name} className={view === name ? 'active' : ''} onClick={() => setView(name)}>
-            {{ registry: 'Реестр', calendar: 'Календарь', lessons: 'Уроки' }[name]}
+            {{ registry: 'Реестр', calendar: 'Календарь', lessons: 'Уроки', draft: 'Новый черновик', similar: 'Похожие' }[name]}
           </button>
         ))}
       </section>
@@ -37,10 +40,133 @@ export default function App() {
       {view === 'registry' && <Registry onOpen={open} onError={setError} />}
       {view === 'calendar' && <Calendar onError={setError} />}
       {view === 'lessons' && <Lessons onOpen={open} onError={setError} />}
+      {view === 'draft' && <DraftStudio onOpen={open} onError={setError} />}
+      {view === 'similar' && <Similar onOpen={open} onError={setError} />}
       {selected && view === 'registry' && (
         <DecisionCard key={selected} id={selected} onError={setError} />
       )}
     </main>
+  );
+}
+
+const DEMO_MINUTES = `# Протокол P-001 от 15.01.2026
+Решили с февраля передать поддержку поставщику Б. Причина — более низкая ставка при сохранении SLA. Продление с А отклонили из-за отсутствия скидки. Текущая стоимость 1 000 000 ₽ в месяц.
+Предполагаем, что ежемесячная поддержка без разовых платежей обойдётся максимум в 800 000 ₽. За июль 2026 года ожидаем доступность не ниже 99,9% и максимум 10 инцидентов. Проверку 5 августа проведёт руководитель закупок.`;
+
+const DEMO_CARD = JSON.stringify({
+  id: 'DM-2026-002', version: 1, owner: 'Руководитель закупок',
+  choice: 'Передать поддержку поставщику Б', reason: 'Более низкая ставка при сохранении SLA',
+  alternatives: [{ option: 'Продление с А', rejection: 'Нет скидки' }],
+  source: 'minutes-ui', quote: 'Решили с февраля передать поддержку поставщику Б.',
+  approvedOn: '2026-01-15', period: '2026-07', reviewOn: '2026-08-05',
+  assumptions: [{
+    statement: 'Ежемесячная поддержка без разовых платежей обойдётся максимум в 800 000 ₽', metric: 'cost',
+  }],
+  metrics: [
+    { code: 'cost', unit: 'RUB', op: 'LTE', target: '800000', baseline: '1000000' },
+    { code: 'sla', unit: 'PCT', op: 'GTE', target: '99.9', baseline: null },
+    { code: 'incidents', unit: 'COUNT', op: 'LTE', target: '10', baseline: null },
+  ],
+}, null, 2);
+
+function DraftStudio({ onOpen, onError }: { onOpen: (id: string) => void; onError: (m: string) => void }) {
+  const [evidenceId, setEvidenceId] = useState('minutes-ui');
+  const [text, setText] = useState(DEMO_MINUTES);
+  const [card, setCard] = useState(DEMO_CARD);
+  const [extraction, setExtraction] = useState<Extraction | null>(null);
+
+  async function register() {
+    onError('');
+    try {
+      await api.evidence(evidenceId, text, crypto.randomUUID());
+    } catch (e) {
+      onError((e as Error).message);
+    }
+  }
+
+  async function extract() {
+    onError('');
+    try {
+      setExtraction(await api.extract(evidenceId, 1, crypto.randomUUID()));
+    } catch (e) {
+      onError((e as Error).message);
+    }
+  }
+
+  async function submit() {
+    onError('');
+    try {
+      const parsed = JSON.parse(card) as unknown;
+      const result = await api.submit(parsed, crypto.randomUUID());
+      onOpen(result.id);
+    } catch (e) {
+      onError(e instanceof SyntaxError ? 'Некорректный JSON карточки' : (e as Error).message);
+    }
+  }
+
+  return (
+    <section>
+      <h2>Новый черновик</h2>
+      <p className="meta">Синтетический пример заполнен для проверки. Извлечение не сохраняет и не утверждает карточку.</p>
+      <div className="bar">
+        <label>ID источника <input value={evidenceId} onChange={(e) => setEvidenceId(e.target.value)} /></label>
+        <button onClick={() => void register()}>Зарегистрировать источник</button>
+        <button onClick={() => void extract()}>Извлечь утверждения</button>
+      </div>
+      <textarea value={text} onChange={(e) => setText(e.target.value)} rows={7} />
+      {extraction && (
+        <>
+          <p className="meta">{extraction.provider} · {extraction.model} · {extraction.promptVersion} · {extraction.latencyMs} мс · токены {extraction.inputTokens}/{extraction.outputTokens}</p>
+          <table>
+            <thead><tr><th>Поле</th><th>Значение</th><th>Дословная цитата</th></tr></thead>
+            <tbody>{extraction.claims.map((claim, index) => (
+              <tr key={`${claim.field}-${index}`}><td>{claim.field}</td><td>{claim.value ?? '—'}</td><td>{claim.quote ?? '—'}</td></tr>
+            ))}</tbody>
+          </table>
+        </>
+      )}
+      <h3>Ручная форма JSON</h3>
+      <p className="meta">Остаётся доступна при выключенном провайдере. Перед сохранением проверьте значения и цитаты.</p>
+      <textarea value={card} onChange={(e) => setCard(e.target.value)} rows={24} />
+      <button onClick={() => void submit()}>Сохранить черновик</button>
+    </section>
+  );
+}
+
+function Similar({ onOpen, onError }: { onOpen: (id: string) => void; onError: (m: string) => void }) {
+  const [q, setQ] = useState('сопровождение');
+  const [mode, setMode] = useState<'postgres' | 'semantic'>('semantic');
+  const [result, setResult] = useState<DecisionSearch | null>(null);
+
+  async function find() {
+    onError('');
+    try {
+      setResult(await api.similar(q, mode));
+    } catch (e) {
+      onError((e as Error).message);
+    }
+  }
+
+  return (
+    <section>
+      <h2>Похожие решения</h2>
+      <div className="bar">
+        <input value={q} onChange={(e) => setQ(e.target.value)} size={30} />
+        <select value={mode} onChange={(e) => setMode(e.target.value as 'postgres' | 'semantic')}>
+          <option value="semantic">Семантическая имитация</option>
+          <option value="postgres">PostgreSQL ILIKE</option>
+        </select>
+        <button onClick={() => void find()}>Найти</button>
+      </div>
+      {result && <p className="meta">{result.engine}; не более пяти утверждённых решений текущей организации.</p>}
+      {result?.results.map((item) => (
+        <article className="card" key={item.id}>
+          <strong>{item.id}</strong> · v{item.version} · {item.choice} · score {item.score}{' '}
+          <button onClick={() => onOpen(item.id)}>Открыть решение</button>
+        </article>
+      ))}
+      {result && result.results.length === 0 && <p>Ничего не найдено. Попробуйте другой запрос.</p>}
+    </section>
   );
 }
 
@@ -170,6 +296,7 @@ function DecisionCard({ id, onError }: { id: string; onError: (m: string) => voi
   const [rows, setRows] = useState<{ code: string; unit: string; value: string; source: string }[]>([]);
   const [period, setPeriod] = useState('');
   const [review, setReview] = useState<Review | null>(null);
+  const [retrospective, setRetrospective] = useState<Retrospective | null>(null);
   const [lesson, setLesson] = useState('');
   const [reviewId, setReviewId] = useState('');
 
@@ -207,6 +334,15 @@ function DecisionCard({ id, onError }: { id: string; onError: (m: string) => voi
       setReview(result);
       setReviewId(result.reviewId);
       setEvents(await api.audit(id));
+    } catch (e) {
+      onError((e as Error).message);
+    }
+  }
+
+  async function generateRetrospective() {
+    onError('');
+    try {
+      setRetrospective(await api.retrospective(id, reviewId, crypto.randomUUID()));
     } catch (e) {
       onError((e as Error).message);
     }
@@ -275,6 +411,21 @@ function DecisionCard({ id, onError }: { id: string; onError: (m: string) => voi
             </tbody>
           </table>
           <p className="meta">Гипотезы: {review.assumptions.map((a) => `${a.metric} — ${a.status}`).join('; ')}</p>
+        </>
+      )}
+      <h3>Ретроспектива</h3>
+      <button disabled={!reviewId} onClick={() => void generateRetrospective()}>Сформировать по проверке</button>
+      {retrospective && (
+        <>
+          <p className="meta">{retrospective.provider} · {retrospective.model} · {retrospective.promptVersion} · {retrospective.latencyMs} мс · токены {retrospective.inputTokens}/{retrospective.outputTokens}</p>
+          <h4>Наблюдения</h4>
+          <ul>{retrospective.observations.map((item, index) => <li key={index}>{item.fact} <span className="meta">({item.source})</span></li>)}</ul>
+          <h4>Возможные объяснения</h4>
+          {retrospective.explanations.length === 0 ? <p>Нет подтверждённых объяснений.</p> : (
+            <ul>{retrospective.explanations.map((item, index) => <li key={index}>{item.text} <span className="meta">({item.source})</span></li>)}</ul>
+          )}
+          <h4>Открытые вопросы</h4>
+          <ul>{retrospective.questions.map((question, index) => <li key={index}>{question}</li>)}</ul>
         </>
       )}
       <h3>Опубликовать урок</h3>

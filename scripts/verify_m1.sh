@@ -24,14 +24,26 @@ cli() (
     java -jar target/memory.jar "$@"
 )
 backend/mvnw -B -DskipTests package
-cli migrate | grep -Fx 'migrations=1'
+evaluation=$(cli eval-ai)
+echo "$evaluation"
+EVALUATION=$evaluation python3 - <<'PY'
+import json, os
+result = json.loads(os.environ['EVALUATION'])
+assert result['extraction']['precision'] == {'numerator': 13, 'denominator': 13}
+assert result['extraction']['recall'] == {'numerator': 13, 'denominator': 13}
+assert result['extraction']['citations'] == {'numerator': 13, 'denominator': 13}
+assert result['search']['postgresRecallAt5'] == {'numerator': 2, 'denominator': 5}
+assert result['search']['semanticRecallAt5'] == {'numerator': 5, 'denominator': 5}
+PY
+cli migrate | grep -Fx 'migrations=2'
 cli migrate | grep -Fx 'migrations=0'
 DM_TEST_POSTGRES=1 backend/mvnw -B test
 python3 - <<'PYTEST'
 import xml.etree.ElementTree as ET
-suite = ET.parse("backend/target/surefire-reports/TEST-dm.PostgresTest.xml").getroot()
-if int(suite.get("tests")) < 4 or int(suite.get("skipped")):
-    raise SystemExit("PostgreSQL tests incomplete")
+for name, minimum in (("PostgresTest", 4), ("SearchTest", 1)):
+    suite = ET.parse(f"backend/target/surefire-reports/TEST-dm.{name}.xml").getroot()
+    if int(suite.get("tests")) < minimum or int(suite.get("skipped")):
+        raise SystemExit(f"PostgreSQL tests incomplete: {name}")
 PYTEST
 cli import-demo draft
 cli approve DM-2026-001 1 approve

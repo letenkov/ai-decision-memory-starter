@@ -34,6 +34,7 @@ class ApiTest {
                 "sa:" + A + ":analyst:analyst", "so:" + A + ":" + OWNER + ":owner", "su:" + A + ":auditor:auditor",
                 "ea:" + B + ":analyst:analyst", "eo:" + B + ":" + OWNER + ":owner", "eu:" + B + ":auditor:auditor",
                 "xa:" + X + ":analyst:analyst", "xo:" + X + ":" + OWNER + ":owner"));
+        registry.add("dm.ai.provider", () -> "local");
     }
 
     @Autowired
@@ -106,6 +107,16 @@ class ApiTest {
     @Test
     void scenario() throws Exception {
         expect(post("/api/v1/evidence", "sa", "e1", Map.of("id", "minutes-1", "text", minutes())), 200, null);
+        var extraction = post("/api/v1/evidence/extraction", "sa", "ai1", Map.of("sourceId", "minutes-1", "version", 1));
+        expect(extraction, 200, null);
+        assertEquals("local", json(extraction).get("provider").asText());
+        assertEquals("extract-v1", json(extraction).get("promptVersion").asText());
+        assertEquals("Передать поддержку поставщику Б", json(extraction).at("/claims/0/value").asText());
+        assertEquals(extraction.getBody(), post("/api/v1/evidence/extraction", "sa", "ai1",
+                Map.of("sourceId", "minutes-1", "version", 1)).getBody());
+        expect(post("/api/v1/evidence/extraction", "xa", "ai1", Map.of("sourceId", "minutes-1", "version", 1)), 404, "NOT_FOUND");
+        assertEquals(1, count(A, "ai_runs"));
+        assertEquals(0, count(X, "ai_runs"));
         var submitted = post("/api/v1/decisions", "sa", "d1", card("minutes-1"));
         expect(submitted, 200, null);
         assertEquals(ID, json(submitted).get("id").asText());
@@ -122,6 +133,15 @@ class ApiTest {
         assertEquals(review.getBody(), post("/api/v1/decisions/" + ID + "/reviews", "sa", "r1",
                 batch(1, "2026-07", rows("T01"))).getBody());
         String reviewId = json(review).get("reviewId").asText();
+        var retrospective = post("/api/v1/decisions/" + ID + "/retrospective", "so", "retro1",
+                Map.of("reviewId", reviewId));
+        expect(retrospective, 200, null);
+        assertEquals(3, json(retrospective).get("observations").size());
+        assertEquals(0, json(retrospective).get("explanations").size());
+        assertEquals("Почему метрика cost отклонилась от цели?", json(retrospective).at("/questions/0").asText());
+        assertEquals(retrospective.getBody(), post("/api/v1/decisions/" + ID + "/retrospective", "so", "retro1",
+                Map.of("reviewId", reviewId)).getBody());
+        assertEquals(2, count(A, "ai_runs"));
         var lesson = post("/api/v1/decisions/" + ID + "/lessons", "so", "l1",
                 Map.of("reviewId", reviewId, "text", "При сравнении ставок запросить расшифровку"));
         expect(lesson, 200, null);
@@ -145,13 +165,22 @@ class ApiTest {
                 .get(0).get("overdue").asBoolean());
         var audit = call("GET", "/api/v1/decisions/" + ID + "/audit", "su", null, null);
         expect(audit, 200, null);
-        assertEquals(List.of("import", "approve", "review", "lesson"), json(audit).findValuesAsText("action"));
+        assertEquals(List.of("import", "approve", "review", "retrospective", "lesson"), json(audit).findValuesAsText("action"));
         var found = get("/api/v1/lessons/search", "su", "q", "расшифровку");
         expect(found, 200, null);
         assertEquals(1, json(found).size());
         assertEquals(ID, json(found).get(0).get("decisionId").asText());
         assertEquals(reviewId, json(found).get(0).get("reviewId").asText());
         assertEquals(0, json(get("/api/v1/lessons/search", "xa", "q", "расшифровку")).size());
+        var semantic = get("/api/v1/search/decisions", "su", "q", "сопровождение", "mode", "semantic");
+        expect(semantic, 200, null);
+        assertEquals("local-semantic-v1", json(semantic).get("engine").asText());
+        assertEquals(ID, json(semantic).at("/results/0/id").asText());
+        var postgres = get("/api/v1/search/decisions", "su", "q", "поддержку", "mode", "postgres");
+        expect(postgres, 200, null);
+        assertEquals("postgresql-ilike", json(postgres).get("engine").asText());
+        assertEquals(ID, json(postgres).at("/results/0/id").asText());
+        assertEquals(0, json(get("/api/v1/search/decisions", "xa", "q", "поддержка")).at("/results").size());
     }
 
     @Test
@@ -160,6 +189,9 @@ class ApiTest {
         expect(call("GET", "/api/v1/decisions/" + ID, "nope", null, null), 401, "UNAUTHORIZED");
         expect(post("/api/v1/decisions", "eu", "d0", card("minutes-1")), 403, "FORBIDDEN");
         expect(post("/api/v1/evidence", "ea", "e1", Map.of("id", "minutes-1", "text", minutes())), 200, null);
+        expect(post("/api/v1/evidence/extraction", "eu", "ai0", Map.of("sourceId", "minutes-1", "version", 1)), 403, "FORBIDDEN");
+        expect(post("/api/v1/evidence/extraction", "ea", "ai0", Map.of("sourceId", "absent", "version", 1)), 404, "NOT_FOUND");
+        expect(post("/api/v1/evidence/extraction", "ea", "bad", Map.of("sourceId", "minutes-1", "version", 0)), 400, "FORMAT");
         expect(post("/api/v1/decisions", "ea", "d1", card("minutes-1")), 200, null);
         expect(call("GET", "/api/v1/decisions/" + ID, "xa", null, null), 404, "NOT_FOUND");
         expect(post("/api/v1/decisions/" + ID + "/approval", "ea", "a0", Map.of("expectedVersion", 1)), 403, "FORBIDDEN");
@@ -192,6 +224,12 @@ class ApiTest {
         expect(post("/api/v1/decisions/" + ID + "/reviews", "ea", "r3", batch(1, "2026-06", rows("T01"))), 422, "RULE");
         expect(post("/api/v1/decisions/" + ID + "/reviews", "ea", "r1", batch(1, "2026-07", rows("T01"))), 409, "CONFLICT");
         String reviewId = json(review).get("reviewId").asText();
+        expect(post("/api/v1/decisions/" + ID + "/retrospective", "eu", "retro0",
+                Map.of("reviewId", reviewId)), 403, "FORBIDDEN");
+        expect(post("/api/v1/decisions/" + ID + "/retrospective", "xo", "retro0",
+                Map.of("reviewId", reviewId)), 404, "NOT_FOUND");
+        expect(post("/api/v1/decisions/" + ID + "/retrospective", "eo", "bad",
+                Map.of("reviewId", "bad")), 400, "FORMAT");
         expect(post("/api/v1/decisions/" + ID + "/lessons", "ea", "l0",
                 Map.of("reviewId", reviewId, "text", "x")), 403, "FORBIDDEN");
         expect(post("/api/v1/decisions/" + ID + "/lessons", "xo", "l0",

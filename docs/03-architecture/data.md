@@ -13,5 +13,6 @@
 | lessons | id | review_id, text, approved_by, approved_at |
 | audit_events | id | actor_id, action, entity_id, version, timestamp |
 | requests | actor_id, operation, key | body_hash, response |
+| ai_runs | id | operation, subject_id, provider, model, prompt_version, latency_ms, input_tokens, output_tokens, created_at |
 
 Снимок хранит альтернативы, гипотезы и определения метрик из JSON Schema. Индексировать срок проверки и владельца. Связать batches с составным ключом версии. Для reviews уникальна пара batch_id и rule_version внутри организации. Дубли измерений сохранять по номерам строк для диагностики. Запретить UPDATE и DELETE утверждённых снимков и событий аудита для прикладной роли. Фиксировать изменение состояния и аудит одной транзакцией.

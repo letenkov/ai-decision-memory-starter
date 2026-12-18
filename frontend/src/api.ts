@@ -64,6 +64,44 @@ export interface Review {
   assumptions: { metric: string; status: string }[];
 }
 
+export interface Claim {
+  field: string;
+  value: string | null;
+  sourceId: string;
+  quote: string | null;
+}
+
+export interface Extraction {
+  claims: Claim[];
+  provider: string;
+  model: string;
+  promptVersion: string;
+  latencyMs: number;
+  inputTokens: number;
+  outputTokens: number;
+}
+
+export interface Retrospective {
+  observations: { fact: string; source: string }[];
+  explanations: { text: string; source: string }[];
+  questions: string[];
+  reviewId: string;
+  decisionId: string;
+  provider: string;
+  model: string;
+  promptVersion: string;
+  latencyMs: number;
+  inputTokens: number;
+  outputTokens: number;
+}
+
+export interface DecisionSearch {
+  query: string;
+  mode: 'postgres' | 'semantic';
+  engine: string;
+  results: { id: string; version: number; choice: string; score: number }[];
+}
+
 let token = localStorage.getItem('dm.token') ?? '';
 
 export function getToken(): string {
@@ -100,6 +138,15 @@ async function request<T>(method: string, path: string, body?: unknown, key?: st
 }
 
 export const api = {
+  evidence: (id: string, text: string, key: string) =>
+    request<{ id: string; text: string }>('POST', '/api/v1/evidence', { id, text }, key),
+  submit: (card: unknown, key: string) => request<Decision>('POST', '/api/v1/decisions', card, key),
+  extract: (id: string, version: number, key: string) =>
+    request<Extraction>('POST', '/api/v1/evidence/extraction', { sourceId: id, version }, key),
+  retrospective: (id: string, reviewId: string, key: string) =>
+    request<Retrospective>('POST', `/api/v1/decisions/${encodeURIComponent(id)}/retrospective`, { reviewId }, key),
+  similar: (q: string, mode: 'postgres' | 'semantic') =>
+    request<DecisionSearch>('GET', `/api/v1/search/decisions?q=${encodeURIComponent(q)}&mode=${mode}`),
   registry: (query: string) => request<RegistryItem[]>('GET', `/api/v1/decisions${query}`),
   decision: (id: string) => request<Decision>('GET', `/api/v1/decisions/${encodeURIComponent(id)}`),
   audit: (id: string) => request<AuditEvent[]>('GET', `/api/v1/decisions/${encodeURIComponent(id)}/audit`),

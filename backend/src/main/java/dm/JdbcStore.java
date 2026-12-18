@@ -11,7 +11,7 @@ import static dm.DemoFiles.*;
 import static dm.ReviewEngine.*;
 
 @Repository
-class JdbcStore implements Commands.Store {
+class JdbcStore implements Commands.Store, AiService.Store {
     private final JdbcTemplate db;
     private final TransactionTemplate tx;
 
@@ -180,6 +180,81 @@ class JdbcStore implements Commands.Store {
                     join batches b on b.tenant_id=r.tenant_id and b.id=r.batch_id
                     where l.tenant_id=? and l.approved_by is not null and l.text ilike ? escape '\\'
                     order by l.approved_at desc
+                    """, tenant, pattern);
+        });
+    }
+
+    public JsonNode reviewInput(String tenant, UUID reviewId) {
+        return tx.execute(status -> {
+            scope(tenant);
+            var rows = db.queryForList("""
+                    select r.results::text as results, b.decision_id as "decisionId", b.version
+                    from reviews r join batches b on b.tenant_id=r.tenant_id and b.id=r.batch_id
+                    where r.tenant_id=? and r.id=?
+                    """, tenant, reviewId);
+            if (rows.isEmpty()) return null;
+            try {
+                var result = (com.fasterxml.jackson.databind.node.ObjectNode)
+                        JSON.readTree((String) rows.getFirst().get("results"));
+                result.put("decisionId", (String) rows.getFirst().get("decisionId"));
+                result.put("version", (Integer) rows.getFirst().get("version"));
+                var observations = db.queryForList("""
+                        select o.code, o.unit, o.source, o.raw_value as "rawValue", o.validation_error as error
+                        from observations o where o.tenant_id=? and o.batch_id=(
+                            select batch_id from reviews where tenant_id=? and id=?
+                        ) order by o.line_no
+                        """, tenant, tenant, reviewId);
+                result.set("observations", JSON.valueToTree(observations));
+                return result;
+            } catch (java.io.IOException e) {
+                throw new IllegalStateException(e);
+            }
+        });
+    }
+
+    public void saveAiRun(String tenant, UUID id, String operation, String subject, String provider, String model,
+                          String promptVersion, long latencyMs, int inputTokens, int outputTokens) {
+        db.update("""
+                insert into ai_runs(tenant_id,id,operation,subject_id,provider,model,prompt_version,
+                    latency_ms,input_tokens,output_tokens) values (?,?,?,?,?,?,?,?,?,?)
+                """, tenant, id, operation, subject, provider, model, promptVersion,
+                latencyMs, inputTokens, outputTokens);
+    }
+
+    public List<Map<String, Object>> decisionDocuments(String tenant) {
+        return tx.execute(status -> {
+            scope(tenant);
+            return db.queryForList("""
+                    select d.id, d.current_version as version, v.snapshot->>'choice' as choice,
+                           concat_ws(' ', v.snapshot->>'choice', v.snapshot->>'reason', v.snapshot->>'quote',
+                               coalesce((select string_agg(l.text, ' ') from lessons l
+                                   join reviews r on r.tenant_id=l.tenant_id and r.id=l.review_id
+                                   join batches b on b.tenant_id=r.tenant_id and b.id=r.batch_id
+                                   where l.tenant_id=d.tenant_id and b.decision_id=d.id
+                                     and l.approved_by is not null), '')) as text
+                    from decisions d join decision_versions v
+                      on v.tenant_id=d.tenant_id and v.decision_id=d.id and v.version=d.current_version
+                    where d.tenant_id=? and v.approved_at is not null order by d.id
+                    """, tenant);
+        });
+    }
+
+    public List<Map<String, Object>> searchDecisions(String tenant, String q) {
+        String pattern = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
+        return tx.execute(status -> {
+            scope(tenant);
+            return db.queryForList("""
+                    select d.id, d.current_version as version, v.snapshot->>'choice' as choice, 1.0::float as score
+                    from decisions d join decision_versions v
+                      on v.tenant_id=d.tenant_id and v.decision_id=d.id and v.version=d.current_version
+                    where d.tenant_id=? and v.approved_at is not null and concat_ws(' ',
+                               v.snapshot->>'choice', v.snapshot->>'reason', v.snapshot->>'quote',
+                               coalesce((select string_agg(l.text, ' ') from lessons l
+                                   join reviews r on r.tenant_id=l.tenant_id and r.id=l.review_id
+                                   join batches b on b.tenant_id=r.tenant_id and b.id=r.batch_id
+                                   where l.tenant_id=d.tenant_id and b.decision_id=d.id
+                                     and l.approved_by is not null), '')) ilike ? escape '\\'
+                    order by d.id limit 5
                     """, tenant, pattern);
         });
     }

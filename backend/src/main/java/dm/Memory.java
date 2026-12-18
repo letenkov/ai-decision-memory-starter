@@ -22,6 +22,10 @@ public class Memory {
                 SpringApplication.run(Memory.class);
                 return;
             }
+            if (args.length == 1 && args[0].equals("eval-ai")) {
+                System.out.println(AiEvaluation.run(Path.of("../fixtures")));
+                return;
+            }
             var files = new DemoFiles(Path.of("../fixtures"));
             try (var context = new SpringApplicationBuilder(Memory.class).web(WebApplicationType.NONE).run()) {
                 var store = context.getBean(Commands.Store.class);

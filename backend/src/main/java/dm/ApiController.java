@@ -9,16 +9,22 @@ import java.util.List;
 @RequestMapping("/api/v1")
 class ApiController {
     private final Commands.Store store;
+    private final AiService ai;
 
-    ApiController(Commands.Store store) {
+    ApiController(Commands.Store store, AiService ai) {
         this.store = store;
+        this.ai = ai;
     }
 
-    private Api api(HttpServletRequest request, String... roles) {
+    private Auth.Principal principal(HttpServletRequest request, String... roles) {
         var principal = (Auth.Principal) request.getAttribute("dm.principal");
         if (roles.length > 0 && !List.of(roles).contains(principal.role()))
             throw new ApiException(403, "FORBIDDEN", "Role not allowed");
-        return new Api(store, principal);
+        return principal;
+    }
+
+    private Api api(HttpServletRequest request, String... roles) {
+        return new Api(store, principal(request, roles));
     }
 
     @PostMapping(value = "/evidence", produces = "application/json")
@@ -75,5 +81,23 @@ class ApiController {
     String lesson(HttpServletRequest request, @PathVariable String id, @RequestBody JsonNode body,
                   @RequestHeader("Idempotency-Key") String key) {
         return api(request, "owner").lesson(id, body, key);
+    }
+
+    @PostMapping(value = "/evidence/extraction", produces = "application/json")
+    String extraction(HttpServletRequest request, @RequestBody JsonNode body,
+                      @RequestHeader("Idempotency-Key") String key) {
+        return ai.extract(principal(request, "analyst"), body, key);
+    }
+
+    @PostMapping(value = "/decisions/{id}/retrospective", produces = "application/json")
+    String retrospective(HttpServletRequest request, @PathVariable String id, @RequestBody JsonNode body,
+                         @RequestHeader("Idempotency-Key") String key) {
+        return ai.retrospective(principal(request, "analyst", "owner"), id, body, key);
+    }
+
+    @GetMapping(value = "/search/decisions", produces = "application/json")
+    String similar(HttpServletRequest request, @RequestParam String q,
+                   @RequestParam(defaultValue = "semantic") String mode) {
+        return ai.similar(principal(request), q, mode);
     }
 }

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "AI Decision Memory",
-    "version": "0.4.0"
+    "version": "0.5.0"
   },
   "servers": [
     {
@@ -516,6 +516,111 @@
           "approvedAt"
         ]
       },
+      "ExtractionRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "sourceId": {"type": "string", "minLength": 1},
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": ["sourceId", "version"]
+      },
+      "Claim": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "field": {"type": "string", "minLength": 1},
+          "value": {"type": ["string", "null"]},
+          "sourceId": {"type": "string", "minLength": 1},
+          "quote": {"type": ["string", "null"]}
+        },
+        "required": ["field", "value", "sourceId", "quote"]
+      },
+      "Extraction": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "claims": {"type": "array", "items": {"$ref": "#/components/schemas/Claim"}},
+          "provider": {"type": "string"},
+          "model": {"type": "string"},
+          "operation": {"type": "string", "enum": ["extraction"]},
+          "promptVersion": {"type": "string"},
+          "latencyMs": {"type": "integer", "minimum": 0},
+          "inputTokens": {"type": "integer", "minimum": 0},
+          "outputTokens": {"type": "integer", "minimum": 0}
+        },
+        "required": ["claims", "provider", "model", "operation", "promptVersion", "latencyMs", "inputTokens", "outputTokens"]
+      },
+      "ReviewReference": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "reviewId": {"type": "string", "format": "uuid"}
+        },
+        "required": ["reviewId"]
+      },
+      "ObservedFact": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "fact": {"type": "string", "minLength": 1},
+          "source": {"type": "string", "minLength": 1}
+        },
+        "required": ["fact", "source"]
+      },
+      "Explanation": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "text": {"type": "string", "minLength": 1},
+          "source": {"type": "string", "minLength": 1}
+        },
+        "required": ["text", "source"]
+      },
+      "Retrospective": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "observations": {"type": "array", "items": {"$ref": "#/components/schemas/ObservedFact"}},
+          "explanations": {"type": "array", "items": {"$ref": "#/components/schemas/Explanation"}},
+          "questions": {"type": "array", "items": {"type": "string", "minLength": 1}},
+          "reviewId": {"type": "string", "format": "uuid"},
+          "decisionId": {"type": "string", "minLength": 1},
+          "provider": {"type": "string"},
+          "model": {"type": "string"},
+          "operation": {"type": "string", "enum": ["retrospective"]},
+          "promptVersion": {"type": "string"},
+          "latencyMs": {"type": "integer", "minimum": 0},
+          "inputTokens": {"type": "integer", "minimum": 0},
+          "outputTokens": {"type": "integer", "minimum": 0}
+        },
+        "required": ["observations", "explanations", "questions", "reviewId", "decisionId", "provider", "model", "operation", "promptVersion", "latencyMs", "inputTokens", "outputTokens"]
+      },
+      "SimilarDecision": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {"type": "string", "minLength": 1},
+          "version": {"type": "integer", "minimum": 1},
+          "choice": {"type": "string", "minLength": 1},
+          "score": {"type": "number", "minimum": 0, "maximum": 1}
+        },
+        "required": ["id", "version", "choice", "score"]
+      },
+      "DecisionSearch": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "query": {"type": "string"},
+          "mode": {"type": "string", "enum": ["postgres", "semantic"]},
+          "engine": {"type": "string"},
+          "results": {"type": "array", "items": {"$ref": "#/components/schemas/SimilarDecision"}}
+        },
+        "required": ["query", "mode", "engine", "results"]
+      },
       "Error": {
         "type": "object",
         "additionalProperties": false,
@@ -844,6 +949,70 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/evidence/extraction": {
+      "post": {
+        "operationId": "extractDecisionClaims",
+        "parameters": [
+          {"in": "header", "name": "Idempotency-Key", "required": true, "schema": {"type": "string", "minLength": 1}}
+        ],
+        "responses": {
+          "200": {
+            "description": "Claims with quotes verified against the evidence",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Extraction"}}}
+          },
+          "default": {
+            "description": "400, 401, 403, 404, 409, 422, 502 or 503",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ExtractionRequest"}}}
+        }
+      }
+    },
+    "/decisions/{id}/retrospective": {
+      "post": {
+        "operationId": "generateRetrospective",
+        "parameters": [
+          {"in": "path", "name": "id", "required": true, "schema": {"type": "string", "minLength": 1}},
+          {"in": "header", "name": "Idempotency-Key", "required": true, "schema": {"type": "string", "minLength": 1}}
+        ],
+        "responses": {
+          "200": {
+            "description": "Facts, possible explanations and open questions",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Retrospective"}}}
+          },
+          "default": {
+            "description": "400, 401, 403, 404, 409, 422, 502 or 503",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ReviewReference"}}}
+        }
+      }
+    },
+    "/search/decisions": {
+      "get": {
+        "operationId": "searchSimilarDecisions",
+        "parameters": [
+          {"in": "query", "name": "q", "required": true, "schema": {"type": "string", "minLength": 1}},
+          {"in": "query", "name": "mode", "required": false, "schema": {"type": "string", "enum": ["postgres", "semantic"], "default": "semantic"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to five approved decisions from the current organization",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/DecisionSearch"}}}
+          },
+          "default": {
+            "description": "400, 401, 403, 404, 409 or 422",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
           }
         }
       }
