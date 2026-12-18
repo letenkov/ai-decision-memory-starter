@@ -1,6 +1,7 @@
 package dm;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import java.time.LocalDate;
 import java.util.*;
 import static dm.DemoFiles.*;
 import static dm.ReviewEngine.*;
@@ -100,6 +101,34 @@ final class Api {
                     db.audit(principal.tenant(), principal.actor(), "lesson", id, current.get("version").asInt());
                     return Commands.json(Map.of("reviewId", reviewId, "text", text));
                 });
+    }
+
+    String registry(String owner, String dueBefore) {
+        LocalDate due = dueBefore == null ? null : date(dueBefore);
+        return Commands.json(db.registry(principal.tenant(), owner, due));
+    }
+
+    String calendar(String on) {
+        LocalDate date = on == null ? LocalDate.now(java.time.ZoneOffset.UTC) : date(on);
+        return Commands.json(db.calendar(principal.tenant(), date));
+    }
+
+    String audit(String id) {
+        owned(id);
+        return Commands.json(db.audit(principal.tenant(), id));
+    }
+
+    String search(String q) {
+        if (q.isBlank()) throw new IllegalArgumentException("Blank q");
+        return Commands.json(db.searchLessons(principal.tenant(), q));
+    }
+
+    private static LocalDate date(String value) {
+        try {
+            return LocalDate.parse(value);
+        } catch (java.time.format.DateTimeParseException e) {
+            throw new ApiException(400, "FORMAT", "Invalid date");
+        }
     }
 
     private JsonNode owned(String id) {

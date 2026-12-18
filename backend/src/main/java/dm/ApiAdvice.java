@@ -20,7 +20,8 @@ class ApiAdvice {
         return error(e.status, e.code, e.getMessage());
     }
 
-    @ExceptionHandler({MissingRequestHeaderException.class, HttpMessageNotReadableException.class})
+    @ExceptionHandler({MissingRequestHeaderException.class, HttpMessageNotReadableException.class,
+            org.springframework.web.bind.MissingServletRequestParameterException.class})
     ResponseEntity<Map<String, String>> format(Exception e) {
         return error(400, "FORMAT", "Malformed request");
     }

@@ -114,6 +114,76 @@ class JdbcStore implements Commands.Store {
                 tenant, id, reviewId, text, actor);
     }
 
+    public List<Map<String, Object>> registry(String tenant, String owner, LocalDate dueBefore) {
+        return tx.execute(status -> {
+            scope(tenant);
+            var sql = new StringBuilder("""
+                    select d.id, d.current_version as version, d.owner_id as owner,
+                           v.snapshot->>'choice' as choice, v.review_on::text as "reviewOn",
+                           v.approved_at is not null as approved
+                    from decisions d join decision_versions v
+                      on v.tenant_id=d.tenant_id and v.decision_id=d.id and v.version=d.current_version
+                    where d.tenant_id=?
+                    """);
+            var args = new ArrayList<Object>();
+            args.add(tenant);
+            if (owner != null) {
+                sql.append(" and d.owner_id=?");
+                args.add(owner);
+            }
+            if (dueBefore != null) {
+                sql.append(" and v.review_on<=?");
+                args.add(dueBefore);
+            }
+            sql.append(" order by v.review_on, d.id");
+            return db.queryForList(sql.toString(), args.toArray());
+        });
+    }
+
+    public List<Map<String, Object>> calendar(String tenant, LocalDate on) {
+        return tx.execute(status -> {
+            scope(tenant);
+            return db.queryForList("""
+                    select d.id, v.version, v.review_on::text as "reviewOn",
+                           v.approved_at is not null as approved, v.review_on < ?::date as overdue
+                    from decisions d join decision_versions v
+                      on v.tenant_id=d.tenant_id and v.decision_id=d.id and v.version=d.current_version
+                    where d.tenant_id=? order by v.review_on, d.id
+                    """, on, tenant);
+        });
+    }
+
+    public List<Map<String, Object>> audit(String tenant, String id) {
+        return tx.execute(status -> {
+            scope(tenant);
+            return db.queryForList("""
+                    select actor_id as actor, action, entity_id as "entityId", version, timestamp::text as at
+                    from audit_events
+                    where tenant_id=? and (entity_id=? or entity_id in (
+                        select r.id::text from reviews r
+                        join batches b on b.tenant_id=r.tenant_id and b.id=r.batch_id
+                        where b.tenant_id=? and b.decision_id=?))
+                    order by timestamp, id
+                    """, tenant, id, tenant, id);
+        });
+    }
+
+    public List<Map<String, Object>> searchLessons(String tenant, String q) {
+        String pattern = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
+        return tx.execute(status -> {
+            scope(tenant);
+            return db.queryForList("""
+                    select l.id::text as id, l.review_id::text as "reviewId", b.decision_id as "decisionId",
+                           l.text, l.approved_by as "approvedBy", l.approved_at::text as "approvedAt"
+                    from lessons l
+                    join reviews r on r.tenant_id=l.tenant_id and r.id=l.review_id
+                    join batches b on b.tenant_id=r.tenant_id and b.id=r.batch_id
+                    where l.tenant_id=? and l.approved_by is not null and l.text ilike ? escape '\\'
+                    order by l.approved_at desc
+                    """, tenant, pattern);
+        });
+    }
+
     private void scope(String tenant) {
         db.queryForObject("select set_config('dm.tenant', ?, true)", String.class, tenant);
     }

@@ -3,6 +3,7 @@ package dm;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.nio.charset.StandardCharsets;
 import java.security.*;
+import java.time.LocalDate;
 import java.util.*;
 import java.util.function.Supplier;
 
@@ -19,6 +20,10 @@ final class Commands {
         JsonNode current(String tenant, String id);
         String reviewDecision(String tenant, UUID reviewId);
         void insertLesson(String tenant, UUID id, UUID reviewId, String text, String actor);
+        List<Map<String, Object>> registry(String tenant, String owner, LocalDate dueBefore);
+        List<Map<String, Object>> calendar(String tenant, LocalDate on);
+        List<Map<String, Object>> audit(String tenant, String id);
+        List<Map<String, Object>> searchLessons(String tenant, String q);
         boolean approve(String tenant, String actor, String id, int version);
         JsonNode approved(String tenant, Batch batch);
         void save(String tenant, Batch batch, String hash, UUID id, Review review, String response);

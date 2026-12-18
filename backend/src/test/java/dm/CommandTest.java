@@ -37,6 +37,10 @@ class CommandTest {
         public JsonNode current(String t, String id) { return fail(); }
         public String reviewDecision(String t, UUID reviewId) { return fail(); }
         public void insertLesson(String t, UUID id, UUID reviewId, String text, String actor) { fail(); }
+        public java.util.List<java.util.Map<String, Object>> registry(String t, String owner, java.time.LocalDate dueBefore) { return fail(); }
+        public java.util.List<java.util.Map<String, Object>> calendar(String t, java.time.LocalDate on) { return fail(); }
+        public java.util.List<java.util.Map<String, Object>> audit(String t, String id) { return fail(); }
+        public java.util.List<java.util.Map<String, Object>> searchLessons(String t, String q) { return fail(); }
         public boolean approve(String t, String actor, String id, int version) { return fail(); }
         public JsonNode approved(String t, DemoFiles.Batch b) { return snapshot; }
         public void save(String t, DemoFiles.Batch b, String hash, UUID id, ReviewEngine.Review r, String response) {

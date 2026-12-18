@@ -38,6 +38,27 @@ class ApiController {
         return api(request).get(id);
     }
 
+    @GetMapping(value = "/decisions", produces = "application/json")
+    String registry(HttpServletRequest request, @RequestParam(required = false) String owner,
+                    @RequestParam(required = false) String dueBefore) {
+        return api(request).registry(owner, dueBefore);
+    }
+
+    @GetMapping(value = "/calendar", produces = "application/json")
+    String calendar(HttpServletRequest request, @RequestParam(required = false) String on) {
+        return api(request).calendar(on);
+    }
+
+    @GetMapping(value = "/decisions/{id}/audit", produces = "application/json")
+    String audit(HttpServletRequest request, @PathVariable String id) {
+        return api(request).audit(id);
+    }
+
+    @GetMapping(value = "/lessons/search", produces = "application/json")
+    String search(HttpServletRequest request, @RequestParam String q) {
+        return api(request).search(q);
+    }
+
     @PostMapping(value = "/decisions/{id}/approval", produces = "application/json")
     String approve(HttpServletRequest request, @PathVariable String id, @RequestBody JsonNode body,
                    @RequestHeader("Idempotency-Key") String key) {

@@ -53,6 +53,14 @@ class ApiTest {
         return call("POST", path, token, key, Commands.json(body));
     }
 
+    private ResponseEntity<String> get(String path, String token, String... params) {
+        var builder = org.springframework.web.util.UriComponentsBuilder.fromPath(path);
+        for (int i = 0; i < params.length; i += 2) builder.queryParam(params[i], params[i + 1]);
+        var headers = new HttpHeaders();
+        if (token != null) headers.setBearerAuth(token);
+        return http.exchange(builder.build().encode().toUri(), HttpMethod.GET, new HttpEntity<>(headers), String.class);
+    }
+
     private JsonNode json(ResponseEntity<String> response) {
         try {
             return JSON.readTree(response.getBody());
@@ -121,6 +129,29 @@ class ApiTest {
         assertEquals(1, count(A, "decisions"));
         assertEquals(1, count(A, "reviews"));
         assertEquals(1, count(A, "lessons"));
+        var registry = call("GET", "/api/v1/decisions", "su", null, null);
+        expect(registry, 200, null);
+        assertEquals(1, json(registry).size());
+        assertEquals(ID, json(registry).get(0).get("id").asText());
+        assertTrue(json(registry).get(0).get("approved").asBoolean());
+        assertEquals(1, json(get("/api/v1/decisions", "su", "owner", OWNER)).size());
+        assertEquals(0, json(get("/api/v1/decisions", "su", "owner", "other")).size());
+        assertEquals(0, json(get("/api/v1/decisions", "su", "dueBefore", "2026-08-04")).size());
+        assertEquals(1, json(get("/api/v1/decisions", "su", "dueBefore", "2026-08-05")).size());
+        var calendar = call("GET", "/api/v1/calendar?on=2026-08-06", "su", null, null);
+        expect(calendar, 200, null);
+        assertTrue(json(calendar).get(0).get("overdue").asBoolean());
+        assertFalse(json(call("GET", "/api/v1/calendar?on=2026-08-04", "su", null, null))
+                .get(0).get("overdue").asBoolean());
+        var audit = call("GET", "/api/v1/decisions/" + ID + "/audit", "su", null, null);
+        expect(audit, 200, null);
+        assertEquals(List.of("import", "approve", "review", "lesson"), json(audit).findValuesAsText("action"));
+        var found = get("/api/v1/lessons/search", "su", "q", "расшифровку");
+        expect(found, 200, null);
+        assertEquals(1, json(found).size());
+        assertEquals(ID, json(found).get(0).get("decisionId").asText());
+        assertEquals(reviewId, json(found).get(0).get("reviewId").asText());
+        assertEquals(0, json(get("/api/v1/lessons/search", "xa", "q", "расшифровку")).size());
     }
 
     @Test
@@ -171,5 +202,8 @@ class ApiTest {
         expect(lesson, 200, null);
         assertEquals(lesson.getBody(), post("/api/v1/decisions/" + ID + "/lessons", "eo", "l2",
                 Map.of("reviewId", reviewId, "text", "x")).getBody());
+        expect(call("GET", "/api/v1/decisions/" + ID + "/audit", "xa", null, null), 404, "NOT_FOUND");
+        expect(call("GET", "/api/v1/lessons/search", "eu", null, null), 400, "FORMAT");
+        expect(call("GET", "/api/v1/calendar?on=bad", "eu", null, null), 400, "FORMAT");
     }
 }
