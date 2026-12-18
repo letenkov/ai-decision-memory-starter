@@ -62,8 +62,24 @@ class AiTest {
 
     @Test
     void realAdapterRequiresExplicitConfiguration() {
-        assertThrows(IllegalStateException.class, () -> new SpringAiGateway("", "test-model"));
-        assertEquals("openai", new SpringAiGateway("synthetic-key", "test-model").provider());
+        assertThrows(IllegalStateException.class,
+                () -> new SpringAiGateway("openai", "", "", "test-model"));
+        assertEquals("openai", new SpringAiGateway("openai", "", "synthetic-key", "test-model").provider());
+        AiGateway ollama = AiConfig.gateway("ollama", "", "", "qwen3.8:27b");
+        assertEquals("ollama", ollama.provider());
+    }
+
+    @Test
+    void realAdapterNormalizesPresentationOnly() {
+        var data = JSON.createObjectNode();
+        var claims = data.putArray("claims");
+        claims.addObject().put("field", "choice").put("value", "передать поддержку поставщику Б.");
+        claims.addObject().put("field", "reason").put("value", "более низкая ставка");
+        claims.addObject().put("field", "alternative.rejection").put("value", "отсутствия скидки");
+        SpringAiGateway.normalizeExtraction(data);
+        assertEquals("Передать поддержку поставщику Б", data.at("/claims/0/value").asText());
+        assertEquals("Более низкая ставка", data.at("/claims/1/value").asText());
+        assertEquals("отсутствия скидки", data.at("/claims/2/value").asText());
     }
 
     @Test

@@ -9,17 +9,37 @@ final class AiEvaluation {
     private AiEvaluation() {}
 
     static String run(Path fixtures) throws java.io.IOException {
+        return run(fixtures, new LocalAiGateway());
+    }
+
+    static String run(Path fixtures, AiGateway gateway) throws java.io.IOException {
         var root = DemoFiles.JSON.readTree(Files.readString(fixtures.resolve("ai/eval.json")));
         var extraction = DemoFiles.JSON.createObjectNode();
+        var runs = DemoFiles.JSON.createArrayNode();
         int correct = 0;
         int predicted = 0;
         int expected = 0;
         int recalled = 0;
         int cited = 0;
+        int inputTokens = 0;
+        int outputTokens = 0;
+        long totalLatency = 0;
+        String model = "";
         for (JsonNode test : root.get("extraction")) {
             String text = test.has("fixture")
                     ? Files.readString(fixtures.resolve(test.get("fixture").asText())) : test.get("text").asText();
-            var result = new LocalAiGateway().extract("eval-source", 1, text).data();
+            long started = System.nanoTime();
+            var call = gateway.extract("eval-source", 1, text);
+            long latency = (System.nanoTime() - started) / 1_000_000;
+            var result = call.data();
+            AiService.validateExtraction(result, "eval-source", text);
+            totalLatency += latency;
+            inputTokens += call.inputTokens();
+            outputTokens += call.outputTokens();
+            model = call.model();
+            var run = runs.addObject().put("name", test.get("name").asText()).put("latencyMs", latency)
+                    .put("inputTokens", call.inputTokens()).put("outputTokens", call.outputTokens());
+            var mismatches = run.putArray("mismatches");
             var claims = new HashMap<String, JsonNode>();
             for (JsonNode claim : result.get("claims")) {
                 if (!claim.get("value").isNull()) {
@@ -27,8 +47,13 @@ final class AiEvaluation {
                     boolean quote = !claim.get("quote").isNull() && text.contains(claim.get("quote").asText());
                     if (quote) cited++;
                     String field = claim.get("field").asText();
-                    if (test.get("expected").has(field)
-                            && Objects.equals(test.get("expected").get(field), claim.get("value"))) correct++;
+                    JsonNode expectedValue = test.get("expected").get(field);
+                    boolean matches = expectedValue != null
+                            && Objects.equals(expectedValue, claim.get("value"));
+                    if (matches) correct++;
+                    else mismatches.addObject().put("field", field)
+                            .put("expected", expectedValue == null ? null : expectedValue.asText())
+                            .put("actual", claim.get("value").asText());
                     claims.putIfAbsent(field, claim);
                 }
             }
@@ -37,12 +62,15 @@ final class AiEvaluation {
                     expected++;
                     JsonNode claim = claims.get(entry.getKey());
                     if (claim != null && Objects.equals(entry.getValue(), claim.get("value"))) recalled++;
+                    else if (claim == null) mismatches.addObject().put("field", entry.getKey())
+                            .put("expected", entry.getValue().asText()).putNull("actual");
                 }
             }
         }
         extraction.set("precision", fraction(correct, predicted));
         extraction.set("recall", fraction(recalled, expected));
         extraction.set("citations", fraction(cited, predicted));
+        extraction.set("runs", runs);
 
         int postgresHits = 0;
         int semanticHits = 0;
@@ -73,7 +101,9 @@ final class AiEvaluation {
         search.set("postgresRecallAt5", fraction(postgresHits, relevant));
         search.set("semanticRecallAt5", fraction(semanticHits, relevant));
         var output = DemoFiles.JSON.createObjectNode();
-        output.put("version", root.get("version").asText()).put("provider", "local");
+        output.put("version", root.get("version").asText()).put("provider", gateway.provider())
+                .put("model", model).put("totalLatencyMs", totalLatency)
+                .put("inputTokens", inputTokens).put("outputTokens", outputTokens);
         output.set("extraction", extraction);
         output.set("search", search);
         return Commands.json(output);

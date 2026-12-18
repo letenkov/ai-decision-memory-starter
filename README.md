@@ -2,7 +2,7 @@
 
 Цифровая память управленческих решений. По каждому решению можно будет восстановить исходные аргументы, проверить ожидания по данным и найти выводы перед следующим выбором.
 
-M1 содержит локальный CLI без модели и независимую проверку на Python. M2 добавляет REST API и frontend на React и TypeScript. M3 добавляет извлечение черновика, ретроспективу и поиск похожих решений через режимы manual/local/openai. См. [статус](STATUS.md), [план MVP](docs/01-project/plan.md) и [оценку ИИ](docs/04-ai/evals.md).
+M1 содержит локальный CLI без модели и независимую проверку на Python. M2 добавляет REST API и frontend на React и TypeScript. M3 добавляет извлечение черновика, ретроспективу и поиск похожих решений через режимы manual/local/openai/ollama. См. [статус](STATUS.md), [план MVP](docs/01-project/plan.md) и [оценку ИИ](docs/04-ai/evals.md).
 
 ## Проверка за минуту
 
@@ -27,7 +27,7 @@ scripts/verify_m3.sh         # M1 + frontend + HTTP-smoke local/manual чере�
 
 Скрипты создают отдельные проекты Compose со случайными паролями и портами.
 Критерий полного успеха — `PASS M1` и `PASS M3`. Временные стенды и процессы
-удаляются при выходе. Текущий результат: 41 JUnit-тест, precision/recall/цитаты
+удаляются при выходе. Текущий результат: 42 JUnit-теста, precision/recall/цитаты
 13/13, Recall@5 PostgreSQL 2/5 и локального semantic-поиска 5/5.
 
 ## Ручная демонстрация
@@ -73,6 +73,25 @@ java -jar target/memory.jar api
 и остальные функции доступны. Режим `local` работает без обращения к сети и
 предназначен для синтетических примеров. Для реального OpenAI-запроса перед
 запуском задайте `DM_AI_PROVIDER=openai`, `DM_AI_API_KEY` и `DM_AI_MODEL`.
+
+### Ollama и Qwen3.8
+
+Установленная на этом компьютере Ollama позволяет запустить `qwen3.8:27b`
+локально; PostgreSQL продолжает работать в Docker. Перед запуском API из
+каталога `backend` выполните:
+
+```sh
+ollama pull qwen3.8:27b
+export DM_AI_PROVIDER=ollama
+export DM_AI_MODEL=qwen3.8:27b
+export DM_AI_BASE_URL=http://127.0.0.1:11434
+java -jar target/memory.jar api
+```
+
+Spring AI сам добавляет `/v1/chat/completions`, поэтому `/v1` в
+`DM_AI_BASE_URL` не нужен. API-ключ Ollama не требуется. Для повторения
+оценки на синтетической разметке выполните из `backend`
+`java -jar target/memory.jar eval-ai ollama`. Результаты: [оценка ИИ](docs/04-ai/evals.md).
 
 Формат `DM_TOKENS` — записи `token:tenant:actor:role` через `;`.
 Роли: analyst регистрирует источники, карточки и проверки, owner утверждает

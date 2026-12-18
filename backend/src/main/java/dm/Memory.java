@@ -22,8 +22,13 @@ public class Memory {
                 SpringApplication.run(Memory.class);
                 return;
             }
-            if (args.length == 1 && args[0].equals("eval-ai")) {
-                System.out.println(AiEvaluation.run(Path.of("../fixtures")));
+            if ((args.length == 1 || args.length == 2) && args[0].equals("eval-ai")) {
+                String provider = args.length == 2 ? args[1] : "local";
+                var env = System.getenv();
+                String defaultModel = provider.equals("ollama") ? "qwen3.8:27b" : "gpt-4o-mini";
+                var gateway = AiConfig.gateway(provider, env.getOrDefault("DM_AI_BASE_URL", ""),
+                        env.getOrDefault("DM_AI_API_KEY", ""), env.getOrDefault("DM_AI_MODEL", defaultModel));
+                System.out.println(AiEvaluation.run(Path.of("../fixtures"), gateway));
                 return;
             }
             var files = new DemoFiles(Path.of("../fixtures"));

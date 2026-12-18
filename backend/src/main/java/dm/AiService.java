@@ -9,7 +9,7 @@ import java.util.function.Supplier;
 
 @Component
 final class AiService {
-    static final String EXTRACT_PROMPT_VERSION = "extract-v1";
+    static final String EXTRACT_PROMPT_VERSION = "extract-v2";
     static final String RETROSPECTIVE_PROMPT_VERSION = "retrospective-v1";
 
     interface Store {

@@ -63,6 +63,22 @@ API читает `DM_TOKENS` и `DM_AI_PROVIDER` при запуске. Если
 `AI_DISABLED`, а ручная JSON-форма продолжает работать. Оставьте процесс работать.
 API доступен на `http://127.0.0.1:8080`.
 
+Для запуска с локальной `qwen3.8:27b` через уже установленную Ollama замените
+переменную провайдера перед командой `api`:
+
+```bash
+ollama pull qwen3.8:27b
+export DM_AI_PROVIDER=ollama
+export DM_AI_MODEL=qwen3.8:27b
+export DM_AI_BASE_URL=http://127.0.0.1:11434
+java -jar target/memory.jar api
+```
+
+`/v1` в `DM_AI_BASE_URL` не добавляйте: Spring AI формирует этот путь сам.
+PostgreSQL по-прежнему работает в Docker. Оценка модели на синтетической
+разметке запускается из каталога `backend` командой `java -jar target/memory.jar
+eval-ai ollama`.
+
 ## 3. Запустите frontend
 
 Во втором терминале:

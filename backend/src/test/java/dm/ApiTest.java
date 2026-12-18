@@ -110,7 +110,7 @@ class ApiTest {
         var extraction = post("/api/v1/evidence/extraction", "sa", "ai1", Map.of("sourceId", "minutes-1", "version", 1));
         expect(extraction, 200, null);
         assertEquals("local", json(extraction).get("provider").asText());
-        assertEquals("extract-v1", json(extraction).get("promptVersion").asText());
+        assertEquals("extract-v2", json(extraction).get("promptVersion").asText());
         assertEquals("Передать поддержку поставщику Б", json(extraction).at("/claims/0/value").asText());
         assertEquals(extraction.getBody(), post("/api/v1/evidence/extraction", "sa", "ai1",
                 Map.of("sourceId", "minutes-1", "version", 1)).getBody());

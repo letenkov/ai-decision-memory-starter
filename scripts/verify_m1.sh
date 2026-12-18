@@ -24,7 +24,7 @@ cli() (
     java -jar target/memory.jar "$@"
 )
 backend/mvnw -B -DskipTests package
-evaluation=$(cli eval-ai)
+evaluation=$(cli eval-ai local)
 echo "$evaluation"
 EVALUATION=$evaluation python3 - <<'PY'
 import json, os
