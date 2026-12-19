@@ -72,6 +72,53 @@ final class AiEvaluation {
         extraction.set("citations", fraction(cited, predicted));
         extraction.set("runs", runs);
 
+        var retrospective = DemoFiles.JSON.createObjectNode();
+        var retrospectiveRuns = DemoFiles.JSON.createArrayNode();
+        int retrospectivePassed = 0;
+        String retrospectiveModel = "";
+        for (JsonNode test : root.get("retrospective")) {
+            long started = System.nanoTime();
+            var run = retrospectiveRuns.addObject().put("name", test.get("name").asString());
+            var mismatches = run.putArray("mismatches");
+            long latency;
+            try {
+                var call = gateway.retrospective(test.get("review"));
+                latency = (System.nanoTime() - started) / 1_000_000;
+                totalLatency += latency;
+                inputTokens += call.inputTokens();
+                outputTokens += call.outputTokens();
+                retrospectiveModel = call.model();
+                run.put("inputTokens", call.inputTokens()).put("outputTokens", call.outputTokens());
+                var result = call.data();
+                AiService.validateRetrospective(result, test.get("review"));
+                var expectedResult = test.get("expected");
+                List<String> expectedSources = new ArrayList<>();
+                expectedResult.get("observationSources").forEach(source -> expectedSources.add(source.asString()));
+                List<String> actualSources = new ArrayList<>();
+                result.get("observations").forEach(observation -> actualSources.add(observation.get("source").asString()));
+                if (!expectedSources.equals(actualSources)) mismatches.addObject().put("field", "observationSources")
+                        .put("expected", expectedSources.toString()).put("actual", actualSources.toString());
+                if (expectedResult.get("explanations").asInt() != result.get("explanations").size())
+                    mismatches.addObject().put("field", "explanations")
+                            .put("expected", expectedResult.get("explanations").asInt())
+                            .put("actual", result.get("explanations").size());
+                if (!Objects.equals(expectedResult.get("questions"), result.get("questions")))
+                    mismatches.addObject().put("field", "questions")
+                            .put("expected", expectedResult.get("questions").toString())
+                            .put("actual", result.get("questions").toString());
+                if (mismatches.isEmpty()) retrospectivePassed++;
+            } catch (ApiException e) {
+                latency = (System.nanoTime() - started) / 1_000_000;
+                totalLatency += latency;
+                run.put("status", e.status).put("error", e.code);
+                mismatches.addObject().put("field", "error").put("expected", "valid").put("actual", e.code);
+            }
+            run.put("latencyMs", latency);
+        }
+        retrospective.put("model", retrospectiveModel);
+        retrospective.set("passed", fraction(retrospectivePassed, root.get("retrospective").size()));
+        retrospective.set("runs", retrospectiveRuns);
+
         int postgresHits = 0;
         int semanticHits = 0;
         int relevant = 0;
@@ -105,6 +152,7 @@ final class AiEvaluation {
                 .put("model", model).put("totalLatencyMs", totalLatency)
                 .put("inputTokens", inputTokens).put("outputTokens", outputTokens);
         output.set("extraction", extraction);
+        output.set("retrospective", retrospective);
         output.set("search", search);
         return Commands.json(output);
     }

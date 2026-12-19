@@ -29,9 +29,10 @@ echo "$evaluation"
 EVALUATION=$evaluation python3 - <<'PY'
 import json, os
 result = json.loads(os.environ['EVALUATION'])
-assert result['extraction']['precision'] == {'numerator': 13, 'denominator': 13}
-assert result['extraction']['recall'] == {'numerator': 13, 'denominator': 13}
-assert result['extraction']['citations'] == {'numerator': 13, 'denominator': 13}
+assert result['extraction']['precision'] == {'numerator': 16, 'denominator': 16}
+assert result['extraction']['recall'] == {'numerator': 16, 'denominator': 16}
+assert result['extraction']['citations'] == {'numerator': 16, 'denominator': 16}
+assert result['retrospective']['passed'] == {'numerator': 4, 'denominator': 4}
 assert result['search']['postgresRecallAt5'] == {'numerator': 2, 'denominator': 5}
 assert result['search']['semanticRecallAt5'] == {'numerator': 5, 'denominator': 5}
 PY

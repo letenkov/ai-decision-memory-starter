@@ -213,12 +213,15 @@ class AiTest {
     @Test
     void evaluationReportsNumeratorsAndDenominators() throws Exception {
         JsonNode result = JSON.readTree(AiEvaluation.run(Path.of("../fixtures")));
-        assertEquals(13, result.at("/extraction/precision/numerator").asInt());
-        assertEquals(13, result.at("/extraction/precision/denominator").asInt());
-        assertEquals(13, result.at("/extraction/recall/numerator").asInt());
-        assertEquals(13, result.at("/extraction/recall/denominator").asInt());
-        assertEquals(13, result.at("/extraction/citations/numerator").asInt());
-        assertEquals(13, result.at("/extraction/citations/denominator").asInt());
+        assertEquals("m3-eval-v2", result.get("version").asString());
+        assertEquals(16, result.at("/extraction/precision/numerator").asInt());
+        assertEquals(16, result.at("/extraction/precision/denominator").asInt());
+        assertEquals(16, result.at("/extraction/recall/numerator").asInt());
+        assertEquals(16, result.at("/extraction/recall/denominator").asInt());
+        assertEquals(16, result.at("/extraction/citations/numerator").asInt());
+        assertEquals(16, result.at("/extraction/citations/denominator").asInt());
+        assertEquals(4, result.at("/retrospective/passed/numerator").asInt());
+        assertEquals(4, result.at("/retrospective/passed/denominator").asInt());
         assertEquals(2, result.at("/search/postgresRecallAt5/numerator").asInt());
         assertEquals(5, result.at("/search/postgresRecallAt5/denominator").asInt());
         assertEquals(5, result.at("/search/semanticRecallAt5/numerator").asInt());

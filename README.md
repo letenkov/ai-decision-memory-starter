@@ -28,7 +28,7 @@ scripts/verify_m3.sh         # M1 + frontend + HTTP-smoke local/manual чере�
 Скрипты создают отдельные проекты Compose со случайными паролями и портами.
 Критерий полного успеха — `PASS M1` и `PASS M3`. Временные стенды и процессы
 удаляются при выходе. Текущий результат: 50 JUnit-тестов, precision/recall/цитаты
-13/13, Recall@5 PostgreSQL 2/5 и локального semantic-поиска 5/5.
+16/16, ретроспектива 4/4, Recall@5 PostgreSQL 2/5 и локального semantic-поиска 5/5.
 
 ## Ручная демонстрация
 
