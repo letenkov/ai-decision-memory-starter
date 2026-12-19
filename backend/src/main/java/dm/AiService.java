@@ -116,7 +116,7 @@ final class AiService {
         }
     }
 
-    private static void validateRetrospective(JsonNode data, JsonNode review) {
+    static void validateRetrospective(JsonNode data, JsonNode review) {
         if (data == null || !data.path("observations").isArray() || !data.path("explanations").isArray()
                 || !data.path("questions").isArray()) throw invalidOutput();
         var sources = new HashSet<String>();

@@ -149,6 +149,34 @@ class AiTest {
     }
 
     @Test
+    void serverAcceptsRetrospectiveWithAllowedSources() {
+        JsonNode review = retrospectiveReview();
+        JsonNode data = validRetrospective(review);
+        assertDoesNotThrow(() -> AiService.validateRetrospective(data, review));
+    }
+
+    @Test
+    void serverRejectsExtraRetrospectiveObservationsWithInventedSource() {
+        JsonNode review = retrospectiveReview();
+        JsonNode data = validRetrospective(review);
+        var observations = data.withArray("observations");
+        for (int i = 0; i < 4; i++) {
+            observations.addObject().put("fact", "Лишнее наблюдение " + i).put("source", "report-cost");
+        }
+        observations.addObject().put("fact", "Выдуманный статус").put("source", "results[0].status");
+        assertInvalidRetrospective(data, review);
+    }
+
+    @Test
+    void serverRejectsRetrospectiveExplanationWithInventedSource() {
+        JsonNode review = retrospectiveReview();
+        JsonNode data = validRetrospective(review);
+        data.withArray("explanations").addObject()
+                .put("text", "Неподтверждённая причина").put("source", "assumptions[0].status");
+        assertInvalidRetrospective(data, review);
+    }
+
+    @Test
     void evaluationReportsNumeratorsAndDenominators() throws Exception {
         JsonNode result = JSON.readTree(AiEvaluation.run(Path.of("../fixtures")));
         assertEquals(13, result.at("/extraction/precision/numerator").asInt());
@@ -161,6 +189,34 @@ class AiTest {
         assertEquals(5, result.at("/search/postgresRecallAt5/denominator").asInt());
         assertEquals(5, result.at("/search/semanticRecallAt5/numerator").asInt());
         assertEquals(5, result.at("/search/semanticRecallAt5/denominator").asInt());
+    }
+
+    private static JsonNode retrospectiveReview() {
+        var review = JSON.createObjectNode()
+                .put("reviewId", "00000000-0000-0000-0000-000000000001");
+        var observations = review.putArray("observations");
+        observations.addObject().put("source", "report-cost");
+        observations.addObject().put("source", "report-sla");
+        observations.addObject().put("source", "report-incidents");
+        return review;
+    }
+
+    private static JsonNode validRetrospective(JsonNode review) {
+        var data = JSON.createObjectNode();
+        var observations = data.putArray("observations");
+        observations.addObject().put("fact", "Стоимость 880000")
+                .put("source", "review:" + review.get("reviewId").asString());
+        observations.addObject().put("fact", "Стоимость измерена").put("source", "report-cost");
+        observations.addObject().put("fact", "SLA измерен").put("source", "report-sla");
+        data.putArray("explanations");
+        data.putArray("questions").add("Почему метрика cost отклонилась от цели?");
+        return data;
+    }
+
+    private static void assertInvalidRetrospective(JsonNode data, JsonNode review) {
+        var error = assertThrows(ApiException.class, () -> AiService.validateRetrospective(data, review));
+        assertEquals(502, error.status);
+        assertEquals("AI_OUTPUT", error.code);
     }
 
     private record StubRequest(String path, String body, String authorization) {}
