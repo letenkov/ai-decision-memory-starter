@@ -10,7 +10,7 @@ import java.util.function.Supplier;
 @Component
 final class AiService {
     static final String EXTRACT_PROMPT_VERSION = "extract-v2";
-    static final String RETROSPECTIVE_PROMPT_VERSION = "retrospective-v1";
+    static final String RETROSPECTIVE_PROMPT_VERSION = "retrospective-v2";
 
     interface Store {
         String once(String tenant, String actor, String operation, String key, String hash, Supplier<String> work);
@@ -123,11 +123,17 @@ final class AiService {
         sources.add("review:" + review.get("reviewId").asString());
         for (JsonNode input : review.get("observations")) sources.add(input.get("source").asString());
         for (JsonNode fact : data.get("observations")) {
-            if (fact.path("fact").asString().isBlank() || !sources.contains(fact.path("source").asString()))
+            JsonNode text = fact.get("fact");
+            JsonNode source = fact.get("source");
+            if (text == null || !text.isString() || text.asString().isBlank()
+                    || source == null || !source.isString() || !sources.contains(source.asString()))
                 throw invalidOutput();
         }
         for (JsonNode explanation : data.get("explanations")) {
-            if (explanation.path("text").asString().isBlank() || !sources.contains(explanation.path("source").asString()))
+            JsonNode text = explanation.get("text");
+            JsonNode source = explanation.get("source");
+            if (text == null || !text.isString() || text.asString().isBlank()
+                    || source == null || !source.isString() || !sources.contains(source.asString()))
                 throw invalidOutput();
         }
         for (JsonNode question : data.get("questions")) {

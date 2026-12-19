@@ -1,6 +1,7 @@
 package dm;
 
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
 import java.net.InetSocketAddress;
@@ -99,6 +100,30 @@ class AiTest {
     }
 
     @Test
+    void realAdapterUsesRetrospectiveV2Contract() throws Exception {
+        var request = new AtomicReference<StubRequest>();
+        JsonNode review = retrospectiveReview();
+        var server = stub(200, validRetrospective(review).toString(), request);
+        try {
+            var result = AiConfig.gateway("ollama", baseUrl(server), "", "qwen3.8:27b")
+                    .retrospective(review);
+            assertEquals(3, result.data().get("observations").size());
+            assertEquals("retrospective-v2", AiService.RETROSPECTIVE_PROMPT_VERSION);
+            JsonNode body = JSON.readTree(request.get().body());
+            String system = body.at("/messages/0/content").asString();
+            String input = body.at("/messages/1/content").asString();
+            assertTrue(system.contains("ровно по одному элементу на каждый элемент входного results"));
+            assertTrue(system.contains("Всегда возвращай explanations как пустой массив"));
+            assertTrue(input.contains("review:00000000-0000-0000-0000-000000000001"));
+            assertTrue(input.contains("report-cost"));
+            assertTrue(input.contains("report-sla"));
+            assertTrue(input.contains("report-incidents"));
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
     void realAdapterRejectsInvalidJson() throws Exception {
         var server = stub(200, "not-json", new AtomicReference<>());
         try {
@@ -173,6 +198,15 @@ class AiTest {
         JsonNode data = validRetrospective(review);
         data.withArray("explanations").addObject()
                 .put("text", "Неподтверждённая причина").put("source", "assumptions[0].status");
+        assertInvalidRetrospective(data, review);
+    }
+
+    @Test
+    void serverRejectsNonStringRetrospectiveFact() {
+        JsonNode review = retrospectiveReview();
+        JsonNode data = validRetrospective(review);
+        var observation = (ObjectNode) data.withArray("observations").get(0);
+        observation.set("fact", JSON.createObjectNode().put("code", "cost").put("status", "MISSED"));
         assertInvalidRetrospective(data, review);
     }
 
