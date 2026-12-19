@@ -16,8 +16,10 @@
 - Локальная оценка: precision 13/13, recall 13/13, цитаты 13/13; Recall@5
   PostgreSQL 2/5 и semantic 5/5 на синтетической разметке `m3-eval-v1`.
 - `scripts/verify_m3.sh`: 50/50 JUnit, PASS M1, PASS M3, сборка frontend,
-  HTTP-smoke local/manual через Vite proxy. GitHub Actions run 50327097173
-  успешно выполнил fixtures и M3 до добавления Ollama.
+  HTTP-smoke local/manual через Vite proxy. GitHub Actions run 50455209406
+  успешно выполнил fixtures и M3.
+- GitHub Actions обновлены до `checkout@v7`, `setup-java@v6` и `setup-node@v7`;
+  используется Node.js 24, устранены предупреждения о Node.js 20 и setup-java v4.
 - Qwen3.8 через Ollama после миграции: оценка извлечения 13/13 по точности,
   полноте и цитатам; четыре сценария за 35,028 с, 1940 входных и 2195
   выходных токенов. Промпт `extract-v2`. После сбоев `retrospective-v1` добавлен

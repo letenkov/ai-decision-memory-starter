@@ -35,8 +35,9 @@ recall 13/13, цитаты 13/13; Recall@5 PostgreSQL 2/5, semantic 5/5 на р�
 4. Подготовить M4: SBOM, зависимости, задержки и учебное восстановление БД.
 
 Ограничения среды: системный JDK отсутствует, локальный прогон на Temurin
-25.0.5.1 с `--release 21`. GitHub Actions run 50327097173 успешно выполнил
-fixtures и M3 для коммита 8482bd7 до добавления Ollama. Факты M1 в
-[матрице](docs/07-quality/m1.md).
+25.0.5.1 с `--release 21`. GitHub Actions run 50455209406 успешно выполнил
+fixtures и M3 для коммита 6d0a252. Workflow обновлён до `checkout@v7`,
+`setup-java@v6` и `setup-node@v7`; все три actions используют Node.js 24.
+Факты M1 в [матрице](docs/07-quality/m1.md).
 
 [План MVP и зависимости](docs/01-project/plan.md) · [Инструкции запуска](README.md)
